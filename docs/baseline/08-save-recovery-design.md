@@ -88,7 +88,7 @@ Entry owner имеет session/job ID и mutationEpoch. При takeover/cancel/r
 
 - актуальный owner/epoch;
 - baseRevisionId=currentRevisionId;
-- текущий draftId/draftVersion совпадает с frozen input;
+- текущий Draft — последний слот цепочки записи от `draftCursor` (07 §5.1) — имеет draftId/draftVersion из frozen input;
 - pendingOperationId соответствует операции;
 - operation не завершена и не отменена;
 - текущий catalog snapshot допускает изменения;
@@ -234,16 +234,25 @@ JSON layout, FileRef/hashes, operation ID, fencing, слот публикаци�
 
 Это **не runtime тест Drive** и не доказательство distributed safety.
 
-Перед mutating release обязательны:
+**[П, TASK-0002 по ревью PR #13]** Что доказывает и чего не доказывает CI. `tools/format-check/check_format.py` и workflow `file-format-check.yml` проверяют только внутреннюю согласованность проекта: схему, hashes, непрерывность цепочки и replay примера. Они **не** доказывают, что Google Drive обеспечивает create-once публикацию, что конкурирующие записи, повторы, обрывы сети и восстановление работают. Поэтому 07 и 08 остаются проектом [П], а изменение реального дневника backend'ом запрещено, пока приёмочные тесты ниже не пройдены и их результат не подписан Product Owner.
 
-1. Adapter spike §2.2 и failure injection на каждом шаге таблицы §6; в spike — конкурирующие автосейвы одной записи в её цепочке слотов, задержка автосейва и Save, рост числа файлов, обход лимита Cloud Run 32 MiB при загрузке (OPS-008).
-2. Две Entries одновременно создают одинаковые canonical name/alias; один победитель, второй conflict с сохранённым Draft.
-3. Takeover/cancel между validate и publish; старый request не может дописать после fence.
-4. Повтор Save/Apply/Restore после потери ответа и после следующего successful Save.
-5. Удалить derived map/cache и rebuild; не потерять Draft, history, trace и operation outcome.
-6. Crash после consume Draft, затем новый Draft и поздний cleanup.
-7. Внешняя правка JSON/Markdown, revoked OAuth, неполный backup/rebind.
-8. Отдельная проверка retention/permanent delete: никогда не возвращать удалённые media bytes из staged copies или audit snapshots.
+**Приёмочные тесты adapter spike и failure injection.** Выполняются на отдельном тестовом Drive-хранилище с синтетическими данными, не на дневнике. Каждый тест — автоматический, с логом и итогом в отчёте spike.
+
+| ID | Что проверяем | Критерий прохождения |
+|---|---|---|
+| ST-01 | Create-once по заранее выделенному file ID (§2.2): N параллельных писателей в один слот общей цепочки | ровно один успех, остальные получают отказ «слот занят» и идут дальше по цепочке; после 1000 прогонов нет двух публикаций с одним sequence |
+| ST-02 | То же для цепочки автосейва одной записи (07 §5.1) | ровно один слот на версию; проигравший автосейв повторяется в следующий слот без потери текста |
+| ST-03 | Failure injection на каждом шаге таблицы §6: обрыв процесса и сети до, во время и после create | после перезапуска recovery приходит к одному из двух исходов — операция опубликована или безопасно не опубликована; Draft, история и outcome операции не потеряны |
+| ST-04 | Две Entries одновременно создают одинаковые canonical name/alias | один победитель, второй — conflict с сохранённым Draft |
+| ST-05 | Takeover/cancel между validate и publish | старый request не может дописать после fence |
+| ST-06 | Повтор Save/Apply/Restore после потери ответа и после следующего успешного Save | повтор возвращает тот же outcome, дубля нет |
+| ST-07 | Удалить derived map/cache и rebuild; холодный старт от checkpoint и от genesis | состояние совпадает с исходным; checkpoint с неверным hash игнорируется |
+| ST-08 | Crash после consume Draft, затем новый Draft и поздний cleanup | новый Draft не удалён, старый не возвращается текущим |
+| ST-09 | Внешняя правка JSON/Markdown, revoked OAuth, неполный backup/rebind | внешняя правка обнаружена и не принята молча; при отзыве доступа запись блокируется без порчи данных |
+| ST-10 | Retention/permanent delete | удалённые media bytes не возвращаются из staged copies и audit snapshots |
+| ST-11 | Нагрузка и метрики (OPS-008): задержка автосейва и Save, число файлов за типичный месяц, квоты Drive API, загрузка файла > 32 MiB в обход Cloud Run | цифры записаны в отчёт; Product Owner решает, приемлемы ли они |
+
+**Кто отвечает.** Spike — отдельная задача команды: номер выдаётся через общий реестр задач (TASK-0003), исполнитель назначается при её постановке. Код тестов и отчёт пишет исполнитель; второй агент проверяет, что тесты действительно воспроизводят сбои из таблицы; Product Owner подписывает отчёт. Только после подписи статус 07/08 меняется с [П] на утверждённый, и только после этого backend может менять реальный дневник.
 
 Открытые gate: adapter spike, parser/time validators и destructive retention design по применимости. SQ-01 по вложениям и SQ-02 по NO_CHANGE закрыты. До их закрытия документ пригоден для review и декомпозиции, но не обещает готовый production commit protocol.
 
