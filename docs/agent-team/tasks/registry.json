@@ -18,6 +18,15 @@
       "requester": "ChatGPT",
       "source": "https://github.com/mamton76/ai-diary",
       "status": "bootstrap-in-pr"
+    },
+    {
+      "request_key": "pilot-20261205-1",
+      "id": "TASK-0004",
+      "slug": "registrar-pilot",
+      "title": "registrar",
+      "requester": "mamton",
+      "source": "",
+      "status": "registered-draft"
     }
   ]
 }
