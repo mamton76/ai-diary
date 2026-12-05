@@ -25,8 +25,16 @@ on:
         type: string
 
 # A serialized registration queue plus a fast-forward-only git push.
-# The GitHub Action may write only after an authorized manual dispatch;
-# registering draft tasks does not trigger cloud agents or authorize execution.
+# Registering a draft task does not trigger cloud agents and does not authorize execution:
+# the created task.md has Status: draft until the Product Owner changes it.
+#
+# Who may dispatch (see docs/agent-team/registrar/README.md, «Авторизация»):
+#   1. GitHub itself allows workflow_dispatch only for accounts with write access.
+#   2. The job runs only for actors listed in the repository variable
+#      REGISTRAR_ALLOWED_ACTORS (JSON array); if unset — only the repository owner.
+#      Agent tokens are therefore refused unless the PO adds them explicitly.
+#   3. The job uses the environment `task-registrar`; the PO can add required reviewers
+#      there so every dispatch waits for an explicit approval.
 concurrency:
   group: agent-team-registrar-master
   cancel-in-progress: false
@@ -37,7 +45,10 @@ permissions:
 
 jobs:
   register:
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      contains(fromJSON(vars.REGISTRAR_ALLOWED_ACTORS || format('["{0}"]', github.repository_owner)), github.actor)
+    environment: task-registrar
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -50,39 +61,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify registrar unit tests
+      - name: Verify registrar tests (including git race tests)
         run: python3 -m unittest discover -s scripts/agent-team -p 'test_register_task.py'
-      - name: Register draft in master (fast-forward with retries)
+      - name: Register draft in master (fast-forward push, retries, no force)
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for attempt in $(seq 1 6); do
-            echo "Registration attempt $attempt / 6"
-            git fetch --no-tags origin master
-            git checkout -B task-registrar-write origin/master
-            python3 scripts/agent-team/register_task.py --validate
-            python3 scripts/agent-team/register_task.py \
-              --request-key "$REQUEST_KEY" \
-              --slug "$TASK_SLUG" \
-              --title "$TASK_TITLE" \
-              --requester "$REQUESTER" \
-              --source "$SOURCE"
-            git add docs/agent-team/tasks
-            if git diff --cached --quiet; then
-              echo "Request already registered. Nothing to commit."
-              exit 0
-            fi
-            git commit -m "chore(agent-team): register approved draft task"
-            if git push origin HEAD:master; then
-              echo "Task safely committed to master"
-              exit 0
-            fi
-            echo "Push did not succeed. Will fetch latest master and retry."
-          done
-          echo "::error::Registration failed. Check branch protection / contents:write permissions / CI logs."
-          exit 1
+          python3 scripts/agent-team/register_task.py --push --remote origin --branch master --attempts 6 \
+            --request-key "$REQUEST_KEY" \
+            --slug "$TASK_SLUG" \
+            --title "$TASK_TITLE" \
+            --requester "$REQUESTER" \
+            --source "$SOURCE" | tee -a "$GITHUB_STEP_SUMMARY"

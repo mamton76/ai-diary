@@ -8,18 +8,21 @@
 
 ## Что сделано
 
-В разработке: центральный registrar для последовательной выдачи TASK-NNNN, резервирование TASK-0002 из PR #13, unit tests и ручной GitHub Actions adapter.
+Этап 1 — только регистратор номеров: последовательная выдача TASK-NNNN, резервирование TASK-0002 из PR #13, тесты, включая гонку на настоящем git, ручной GitHub Actions adapter с границами авторизации. **Это не оркестратор Claude/Codex:** адаптеры исполнения и передача review не реализованы.
 
 ## Проверки и доказательства
 
 | Gate | Статус | Evidence |
 |---|---|---|
-| Registrar unit tests | pending | GitHub Actions |
-| Registry and folder validation | pending | GitHub Actions |
-| Concurrent registration / retry | pending | simulated race + fast-forward push |
-| Manual workflow_dispatch on master | not enabled before PR merge | requires owner permission |
-| Actual Claude/Codex handoff | not implemented | API/credentials decision pending |
-| Independent review | pending | Claude / Codex |
+| Registrar unit tests | passed | `test_register_task.py`, 18 тестов; CI `agent-team-docs.yml` |
+| Registry and folder validation | passed | `register_task.py --validate` в CI |
+| Concurrent registration / retry | passed (локально и в CI) | `GitRaceTest`: настоящий git, bare-remote, параллельные процессы, исчерпание попыток |
+| Idempotency (все поля заявки) | passed | тесты на расхождение requester / source |
+| Authorization boundaries | implemented, not piloted | allowlist `REGISTRAR_ALLOWED_ACTORS`, environment `task-registrar`; регистрация = draft |
+| Branch protection | checked 2026-12-05 | у master нет protection и rulesets; решение о защите — PO |
+| Manual workflow_dispatch on master | pending pilot after merge | процедура пилота — registrar README |
+| Actual Claude/Codex handoff | not implemented | вне этапа 1 |
+| Independent review | received 2026-11-22 (Codex), исправлено | ревью на PR #14 |
 | Presentation | pending | `presentation/index.html` |
 | Documentation Impact | in progress | AGENTS.md, docs/agent-team/ |
 

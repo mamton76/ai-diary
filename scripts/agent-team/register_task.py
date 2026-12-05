@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
+import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +28,12 @@ REQUEST_RE = re.compile(r"^[A-Za-z0-9_.:-]{5,128}$")
 
 class RegistrationError(ValueError):
     pass
+
+
+# Поля, которые определяют заявку. Повтор с тем же request_key обязан совпасть по всем,
+# иначе это другая заявка под чужим ключом. Явно разрешённых к изменению полей нет:
+# исправить заявку — значит зарегистрировать новую с новым ключом.
+IDENTITY_FIELDS = ("slug", "title", "requester", "source")
 
 
 def validate_text(value: str, name: str, length: int = 160) -> str:
@@ -85,6 +94,9 @@ def validate_registry(data: dict, existing: dict[str, str]) -> None:
             raise RegistrationError("Duplicate registry request_key or task id")
         if task_id in existing and existing[task_id] != slug:
             raise RegistrationError(f"Registry slug conflicts with folder: {task_id}")
+        for field in IDENTITY_FIELDS[1:]:
+            if not isinstance(record.get(field), str):
+                raise RegistrationError(f"Registry record {task_id} needs string field {field!r}")
         keys.add(key)
         ids.add(task_id)
 
@@ -117,10 +129,13 @@ def allocate(
     data = load_registry(root)
     existing = folders(root)
     validate_registry(data, existing)
+    wanted = {"slug": slug, "title": title, "requester": requester, "source": source}
     for rec in data["requests"]:
         if rec["request_key"] == request_key:
-            if (rec["slug"], rec["title"]) != (slug, title):
-                raise RegistrationError("Same request_key used for different task metadata")
+            differs = [f for f in IDENTITY_FIELDS if rec.get(f) != wanted[f]]
+            if differs:
+                raise RegistrationError(
+                    "Same request_key used for different task metadata: " + ", ".join(differs))
             return rec["id"], False
     ids = list(existing) + [r["id"] for r in data["requests"]]
     largest = max((int(ID_RE.fullmatch(i).group(1)) for i in ids), default=0)
@@ -189,6 +204,7 @@ def allocate(
         "id": task_id,
         "slug": slug,
         "title": title,
+        "requester": requester,
         "source": source,
         "status": "registered-draft",
     })
@@ -202,6 +218,63 @@ def validate(root: Path) -> None:
     validate_registry(data, folders(root))
 
 
+def _git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=root, check=check, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def register_with_retries(
+    root: Path,
+    request_key: str,
+    slug: str,
+    title: str,
+    requester: str,
+    source: str = "",
+    remote: str = "origin",
+    branch: str = "master",
+    attempts: int = 6,
+    backoff: float = 1.0,
+    before_push=None,
+) -> tuple[str, bool, int]:
+    """Зарегистрировать заявку прямо в ``remote/branch``; вернуть (task_id, created, attempts_used).
+
+    Каждая попытка: fetch → рабочая копия ровно как remote/branch → validate → allocate →
+    один commit → push без force (только fast-forward). Если ветку за это время кто-то
+    сдвинул, push отклоняется, и попытка повторяется от нового состояния: номер
+    выделяется заново, поэтому два успешных push не могут занять один ID. Повтор с тем же
+    request_key после потерянного ответа возвращает уже выданный ID без нового commit.
+    После исчерпания попыток ничего не зарегистрировано, ветка не изменена — повторить
+    с тем же request_key. ``before_push`` — только для тестов.
+    """
+    if attempts < 1:
+        raise RegistrationError("attempts must be >= 1")
+    last_error = ""
+    for attempt in range(1, attempts + 1):
+        _git(root, "fetch", "--no-tags", "--quiet", remote, branch)
+        _git(root, "checkout", "--quiet", "-B", "task-registrar-write", "FETCH_HEAD")
+        _git(root, "reset", "--quiet", "--hard", "FETCH_HEAD")
+        _git(root, "clean", "-fdq", "--", str(TASKS_ROOT))
+        validate(root)
+        task_id, created = allocate(root, request_key, slug, title, requester, source)
+        if not created:
+            return task_id, False, attempt
+        _git(root, "add", "--", str(TASKS_ROOT))
+        _git(root, "commit", "--quiet", "-m",
+             f"chore(agent-team): register draft {task_id} ({request_key})")
+        if before_push is not None:
+            before_push(attempt)
+        pushed = _git(root, "push", "--quiet", remote, f"HEAD:refs/heads/{branch}", check=False)
+        if pushed.returncode == 0:
+            return task_id, True, attempt
+        last_error = pushed.stderr.strip().splitlines()[-1] if pushed.stderr.strip() else "push rejected"
+        print(f"attempt {attempt}/{attempts}: push rejected ({last_error}); retrying", file=sys.stderr)
+        if attempt < attempts and backoff > 0:
+            time.sleep(random.uniform(0, backoff * attempt))
+    raise RegistrationError(
+        f"Push failed after {attempts} attempts ({last_error}); nothing registered. "
+        "Retry with the same request_key; check branch protection and token permissions.")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validate", action="store_true", help="check IDs and registry without changes")
@@ -210,6 +283,11 @@ def main() -> int:
     parser.add_argument("--title")
     parser.add_argument("--requester")
     parser.add_argument("--source", default="")
+    parser.add_argument("--push", action="store_true",
+                        help="register directly in --remote/--branch with fast-forward push and retries")
+    parser.add_argument("--remote", default="origin")
+    parser.add_argument("--branch", default="master")
+    parser.add_argument("--attempts", type=int, default=6)
     args = parser.parse_args()
     try:
         if args.validate:
@@ -218,9 +296,15 @@ def main() -> int:
             return 0
         if not all([args.request_key, args.slug, args.title, args.requester]):
             parser.error("--request-key, --slug, --title and --requester are required")
-        task_id, created = allocate(REPO_ROOT, args.request_key, args.slug, args.title,
-                                   args.requester, args.source)
-    except RegistrationError as exc:
+        if args.push:
+            task_id, created, used = register_with_retries(
+                REPO_ROOT, args.request_key, args.slug, args.title, args.requester, args.source,
+                remote=args.remote, branch=args.branch, attempts=args.attempts)
+            print(f"attempts used: {used}", file=sys.stderr)
+        else:
+            task_id, created = allocate(REPO_ROOT, args.request_key, args.slug, args.title,
+                                       args.requester, args.source)
+    except (RegistrationError, subprocess.CalledProcessError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     print(f"{'CREATED' if created else 'EXISTS'} {task_id}")
