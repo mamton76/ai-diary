@@ -7,9 +7,9 @@
 **Source:** разговор с Product Owner 2026-11-16 (Белград); пункты 2–3 раздела «Сейчас» в [docs/plan.md](../../../../plan.md)
 **Related tasks:** —
 **External links (optional):** —
-**Presentation:** required при завершении: итог — утверждение двух базовых технических документов. Сейчас идёт review, презентация не нужна.
-**Presentation preview URL:** —
-**Presentation source:** —
+**Presentation:** required. По решению Product Owner (2026-12-05) — две презентации: сейчас, к решению S6, и отдельная к отчёту spike.
+**Presentation preview URL:** not deployed — TASK-0002 не в `public-previews.json`; публичная публикация требует явного согласия Product Owner.
+**Presentation source:** [presentation/index.html](presentation/index.html)
 
 ## Цель и границы
 
