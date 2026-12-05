@@ -1,20 +1,21 @@
-"""ST-01…ST-11 (08 §11) on the in-memory fake Drive.
+"""ST-01…ST-11 (08 §11). Storage is the fake (default) or the test Drive (SPIKE_STORAGE=drive).
 
-These prove the protocol logic under injected faults. They do NOT prove that
-Google Drive behaves like the fake: the same scenarios run on the test Drive in S5.
+On the fake these prove the protocol logic under injected faults. On the test
+Drive the same scenarios check that Drive behaves as the protocol assumes.
 """
 import json
 import threading
 import unittest
 
-from spike.chain import Chain, CorruptChain, UnknownOutcome
+from spike.chain import Chain, CorruptChain, Head, UnknownOutcome, sha
 from spike.diary import Diary
-from spike.fake_drive import FakeDrive, Fault
+from spike.faulty import Fault
 from spike.storage import Crash, Unavailable
+from tests.support import make_storage, st01_rounds, st01_writers
 
 
-def setup(entry="e1", session="s1", checkpoint_every=0):
-    drive = FakeDrive()
+def setup(test, entry="e1", session="s1", checkpoint_every=0):
+    drive = make_storage(test.id())
     manifest = Diary.init(drive)
     diary = Diary(drive, manifest, session, checkpoint_every=checkpoint_every)
     diary.create_entry(entry)
@@ -34,12 +35,12 @@ def is_global_slot(name):
 
 class ST01_ConcurrentWritersGlobalChain(unittest.TestCase):
     def test_one_winner_per_slot_over_1000_rounds(self):
-        drive = FakeDrive()
+        drive = make_storage(self.id())
         chain = Chain(drive, "commits")
         manifest = chain.bootstrap()
-        writers = 8
-        for rnd in range(1000):
-            _, head = chain.walk(chain.first_slot(manifest)) if rnd == 0 else (None, head)
+        writers, rounds = st01_writers(), st01_rounds()
+        _, head = chain.walk(chain.first_slot(manifest))
+        for rnd in range(rounds):
             attempts = [chain.prepare(head, {"round": rnd, "writer": w}) for w in range(writers)]
             results = [None] * writers
             barrier = threading.Barrier(writers)
@@ -56,16 +57,15 @@ class ST01_ConcurrentWritersGlobalChain(unittest.TestCase):
             self.assertEqual(results.count("HEAD_ADVANCED"), writers - 1)
             winner = attempts[results.index("PUBLISHED")]
             rec = json.loads(winner.data)
-            from spike.chain import Head, sha
             head = Head(rec["sequence"], sha(winner.data), rec["nextSlot"])
         records, final = chain.walk(chain.first_slot(manifest))
-        self.assertEqual(len(records), 1000)
-        self.assertEqual([r["sequence"] for _, r, _ in records], list(range(1, 1001)))
+        self.assertEqual(len(records), rounds)
+        self.assertEqual([r["sequence"] for _, r, _ in records], list(range(1, rounds + 1)))
 
 
 class ST02_ConcurrentAutosaveDraftChain(unittest.TestCase):
     def test_loser_moves_to_next_slot_without_losing_text(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         texts = [f"draft text {i}" for i in range(6)]
         seqs = [None] * len(texts)
         barrier = threading.Barrier(len(texts))
@@ -100,7 +100,7 @@ class ST03_FailureInjection(unittest.TestCase):
         return result
 
     def _prepared(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "hello", [])
         return drive, manifest, diary
 
@@ -187,7 +187,7 @@ class ST03_FailureInjection(unittest.TestCase):
 
 class ST04_SameNewTagFromTwoEntries(unittest.TestCase):
     def test_one_winner_other_conflict_with_draft_kept(self):
-        drive = FakeDrive()
+        drive = make_storage(self.id())
         manifest = Diary.init(drive)
         a = Diary(drive, manifest, "sa")
         b = Diary(drive, manifest, "sb")
@@ -220,7 +220,7 @@ class ST04_SameNewTagFromTwoEntries(unittest.TestCase):
 
 class ST05_TakeoverBetweenValidateAndPublish(unittest.TestCase):
     def test_old_writer_cannot_publish_after_fence(self):
-        drive, manifest, old = setup()
+        drive, manifest, old = setup(self)
         old.autosave("e1", "old session text", [])
         new = Diary(drive, manifest, "s2")
         calls = {"n": 0}
@@ -242,7 +242,7 @@ class ST05_TakeoverBetweenValidateAndPublish(unittest.TestCase):
 
 class ST06_RetryReturnsSameOutcome(unittest.TestCase):
     def test_retry_after_lost_response_and_after_next_save(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "v1", [])
         first = diary.save("e1", "op1")
         diary.autosave("e1", "v2", [])
@@ -258,7 +258,7 @@ class ST06_RetryReturnsSameOutcome(unittest.TestCase):
 
 class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
     def _busy_diary(self):
-        drive, manifest, diary = setup(checkpoint_every=5)
+        drive, manifest, diary = setup(self, checkpoint_every=5)
         for i in range(12):
             diary.autosave("e1", f"text {i}", [])
             self.assertEqual(diary.save("e1", f"op{i}").status, "COMMITTED")
@@ -284,7 +284,7 @@ class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
 
 class ST08_LateCleanupKeepsNewDraft(unittest.TestCase):
     def test_new_draft_survives_stale_cleanup(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "consumed", [])
         state0, _ = diary.load()
         old_cursor = state0["entries"]["e1"]["draftCursor"]
@@ -303,7 +303,7 @@ class ST08_LateCleanupKeepsNewDraft(unittest.TestCase):
 
 class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
     def test_external_edit_of_published_slot_is_detected(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "x", [])
         diary.save("e1", "op1")
         first_slot = diary.chain.first_slot(manifest)
@@ -314,7 +314,7 @@ class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
             Diary(drive, manifest, "s1", use_checkpoints=False).load()
 
     def test_external_edit_of_revision_blob_is_detected(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "x", [])
         diary.save("e1", "op1")
         state, _ = diary.load()
@@ -323,7 +323,7 @@ class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
             diary.revision_text(state, "e1")
 
     def test_revoked_access_blocks_without_damage(self):
-        drive, manifest, diary = setup()
+        drive, manifest, diary = setup(self)
         diary.autosave("e1", "before revoke", [])
         before = drive.file_count()
         drive.revoked = True
@@ -340,7 +340,7 @@ class ST10_Retention(unittest.TestCase):
         pass
 
 
-@unittest.skip("ST-11 measures the real Drive (latency, file counts, quotas, >32 MiB upload); runs in S5 only")
+@unittest.skip("ST-11 measures the real Drive: see tests/test_drive_only.py (SPIKE_STORAGE=drive)")
 class ST11_LoadAndMetrics(unittest.TestCase):
     def test_metrics(self):
         pass

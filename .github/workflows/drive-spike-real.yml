@@ -1,0 +1,44 @@
+name: TASK-0005 Drive spike (real test Drive)
+
+# Runs ST scenarios on the test Drive (separate GCP project, scope drive.file, synthetic data).
+# Trigger: change spikes/drive-adapter/RUN_REQUEST.json on a TASK-0005 branch (an explicit run request),
+# or manual dispatch once this file is on master. Code changes alone never hit the real Drive.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["task/TASK-0005-*"]
+    paths: ["spikes/drive-adapter/RUN_REQUEST.json"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drive-spike
+  cancel-in-progress: false
+
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    environment: drive-spike
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: ST scenarios on test Drive
+        working-directory: spikes/drive-adapter
+        env:
+          SPIKE_STORAGE: drive
+          DRIVE_SPIKE_CLIENT_ID: ${{ secrets.DRIVE_SPIKE_CLIENT_ID }}
+          DRIVE_SPIKE_CLIENT_SECRET: ${{ secrets.DRIVE_SPIKE_CLIENT_SECRET }}
+          DRIVE_SPIKE_REFRESH_TOKEN: ${{ secrets.DRIVE_SPIKE_REFRESH_TOKEN }}
+        run: |
+          export SPIKE_ST01_ROUNDS=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st01_rounds'])")
+          export SPIKE_ST01_WRITERS=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st01_writers'])")
+          export SPIKE_ST11_SAVES=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st11_saves'])")
+          python3 run_st.py report.md
+      - name: Keep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: st-report
+          path: spikes/drive-adapter/report.md
+          if-no-files-found: ignore

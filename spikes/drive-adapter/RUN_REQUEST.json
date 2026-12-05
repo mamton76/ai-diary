@@ -1,0 +1,6 @@
+{
+  "purpose": "S5 first full run on the test Drive",
+  "st01_rounds": 100,
+  "st01_writers": 4,
+  "st11_saves": 20
+}
