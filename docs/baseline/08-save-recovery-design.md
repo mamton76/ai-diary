@@ -1,7 +1,7 @@
 # AI Diary — проект Save / commit / recovery
 
 **Дата:** 18.10.2026  
-**Статус:** техническое предложение по делегированной проработке; не реализовано и не утверждает новые пользовательские правила.  
+**Статус:** техническое предложение [П]; не реализовано и не утверждает новые пользовательские правила. **2026-12-05 Product Owner принял его как проект для spike** (TASK-0002/S6); окончательное утверждение — после подписанного отчёта spike ST-01…ST-11 (§11).  
 **Canonical discussion:** [FQ-03](AI-Diary-Functional-Spec-v0.1.threads/02_FQ-03_reliable-save/00_thread.md).  
 **Данные и пример:** [формат v1](07-file-format-v1-draft.md), [JSON-сценарий](examples/file-format-v1/save-with-new-tag.json), [core schema](schemas/file-format-v1/core-record.schema.json).
 

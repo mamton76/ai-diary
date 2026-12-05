@@ -1,7 +1,7 @@
 # AI Diary — проект файлового формата v1
 
 **Дата:** 18.10.2026  
-**Статус:** технический проект для review, **не утверждённый новый baseline и не применённая migration**.  
+**Статус:** технический проект [П]. **2026-12-05 Product Owner принял его как проект для spike Drive-адаптера** (TASK-0002/S6); окончательное утверждение — после подписанного отчёта spike ST-01…ST-11 (08 §11). Не утверждённый baseline и не применённая migration.  
 **Идентификатор примеров:** 1.0.0-draft.1. Наличие слова v1 в заголовке не меняет formatVersion существующего дневника.
 
 ## 1. Что уже принято и что предлагает этот документ
@@ -301,7 +301,7 @@ Soft delete сохраняет metadata/tombstone и исторические re
 
 **Статус по ревью PR #13:** зелёная проверка `tools/format-check` подтверждает только внутреннюю согласованность схемы, примера и цепочки; безопасность изменения реальных данных доказывают только приёмочные тесты spike ST-01…ST-11 (08 §11). До их прохождения и подписи Product Owner документ остаётся проектом [П].
 
-Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput пока описан только для команд над Entry, входы CATALOG и LIFECYCLE — следующая итерация.
+Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput пока описан только для команд над Entry; входы CATALOG и LIFECYCLE по решению Product Owner (2026-12-05) описываются в рамках spike.
 
 Перед первым настоящим storage v1: закрыть пользовательские вопросы, проверить Drive publication primitive, дописать domain validators, провести failure injection и migration dry run на копии. Существующий storage не мигрируется этим коммитом.
 

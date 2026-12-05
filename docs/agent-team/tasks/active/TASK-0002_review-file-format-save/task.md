@@ -1,14 +1,14 @@
 # TASK-0002 — Review формата файлов v1 и протокола Save (07 / 08)
 
 **ID:** TASK-0002
-**Status:** needs-human
+**Status:** ready-for-human
 **Owner / executor:** Claude (review и правки документов); независимое ревью — Codex
 **Created:** 2026-11-15
 **Source:** разговор с Product Owner 2026-11-16 (Белград); пункты 2–3 раздела «Сейчас» в [docs/plan.md](../../../../plan.md)
 **Related tasks:** —
 **External links (optional):** —
 **Presentation:** required. По решению Product Owner (2026-12-05) — две презентации: сейчас, к решению S6, и отдельная к отчёту spike.
-**Presentation preview URL:** not deployed — TASK-0002 не в `public-previews.json`; публичная публикация требует явного согласия Product Owner.
+**Presentation preview URL:** https://review-07-file-format.ai-diary-935.pages.dev/TASK-0002/index.html — Cloudflare Pages, превью ветки PR; публикацию разрешил Product Owner 2026-12-05; открытие проверено Claude на деплое `1eb9a86`. Приватный вариант: https://claude.ai/artifact/MvKg7PDbEUJ2HjXv1cJ1dJ
 **Presentation source:** [presentation/index.html](presentation/index.html)
 
 ## Цель и границы
@@ -99,12 +99,12 @@
   - **Зависит от:** S5
   - **Результат / evidence:** (1) удалён `.pyc`, `__pycache__/` и `*.pyc` в `.gitignore`; (2) описание PR и этот файл приведены к принятым D1/D2; (3) в 08 §11 — что доказывает и чего не доказывает CI, приёмочные тесты spike ST-01…ST-11 с критериями и ответственными, запрет менять реальный дневник до подписи; в 07 §10 — та же оговорка; (4) повторная сверка 07/08/схемы/примера: исправлена циклическая hash-ссылка checkpoint ↔ публикация, добавлен вид публикации CREATE, уточнено «текущий Draft» в 08 §4
 
-- [ ] **S6 — Утверждение 07/08 Product Owner, смена статуса документов, презентация, обновление docs/plan.md**
-  - **Исполнитель:** Product Owner, Claude · **Проверяет:** Codex
+- [x] **S6 — Утверждение 07/08 Product Owner, смена статуса документов, презентация, обновление docs/plan.md**
+  - **Исполнитель:** Product Owner, Claude · **Проверяет:** Codex (по желанию PO)
   - **Поставлен:** `2026-11-15T23:38:46Z`
-  - **Закрыт:** —
+  - **Закрыт:** `2026-12-05`
   - **Зависит от:** S5
-  - **Результат / evidence:** —
+  - **Результат / evidence:** Product Owner в чате с Claude 2026-12-05: принять 07/08 как проект для spike — «да»; `operationInput` для CATALOG/LIFECYCLE перенести в spike — «да»; две презентации — сейчас и к отчёту spike. Статусы 07/08 обновлены, [презентация](presentation/index.html) опубликована (https://review-07-file-format.ai-diary-935.pages.dev/TASK-0002/index.html), plan.md обновлён, [result.md](result.md).
 
 ## Presentation / human-facing handoff
 
@@ -115,12 +115,12 @@
 ## Acceptance criteria
 
 - [x] В 07/08 нет утверждений, противоречащих решениям после 18.10 (проверено Claude; подтверждает S5).
-- [ ] Формат описывает CaptureItem, происхождение записи, трекеры и журнал событий, состояние дайджест-proposal; схема покрывает объекты E0 (CaptureItem, Asset, Proposal, Run) и все виды публикаций.
+- [x] Формат описывает CaptureItem, происхождение записи, трекеры и журнал событий, состояние дайджест-proposal; схема покрывает объекты E0 (CaptureItem, Asset, Proposal, Run) и все виды публикаций. Исключение по решению Product Owner (2026-12-05): `operationInput` для CATALOG и LIFECYCLE описывается в задаче spike.
 - [x] Предложено решение автосейва (цепочка слотов записи) и политика checkpoint; подтверждаются spike'ом.
 - [x] Пример проходит схему; 8 негативных случаев отклоняются (`tools/format-check/check_format.py`).
 - [x] Ответы на D1/D2 записаны в canonical threads и перенесены в 07.
 - [x] Независимое ревью без блокирующих замечаний к дизайну (S5); замечания по процессу исправлены (S5a).
-- [ ] Product Owner утвердил 07/08 как проект для spike; окончательное утверждение — после отчёта spike ST-01…ST-11.
+- [x] Product Owner утвердил 07/08 как проект для spike (2026-12-05); окончательное утверждение — после отчёта spike ST-01…ST-11.
 
 ## Documentation Impact
 
@@ -134,4 +134,4 @@
 
 ## Открытые вопросы
 
-D1, D2 — решены ([07 threads](../../../../baseline/07-file-format-v1-draft.threads/00_index.md)). Ревью Codex получено и отработано (S5, S5a). Следующий шаг — S6: Product Owner принимает 07/08 как проект для spike; поставить задачу spike через реестр задач.
+D1, D2 — решены ([07 threads](../../../../baseline/07-file-format-v1-draft.threads/00_index.md)). Ревью Codex получено и отработано (S5, S5a). S6 закрыт 2026-12-05. Дальше: merge PR #13 (решение PO), перенос задачи в completed/, регистрация задачи spike через реестр задач.
