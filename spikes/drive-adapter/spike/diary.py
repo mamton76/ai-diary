@@ -82,6 +82,7 @@ class Diary:
         self.chain = Chain(storage, "commits")
         self.checkpoint_every = checkpoint_every
         self.use_checkpoints = use_checkpoints
+        self._cache: tuple[dict, Head] | None = None   # verified state + head of this process
 
     @staticmethod
     def init(storage: Storage) -> str:
@@ -89,6 +90,20 @@ class Diary:
 
     # --- reading -------------------------------------------------------------
     def load(self) -> tuple[dict, Head]:
+        """Warm: cached state, then read only the slots after the cached head (usually one 404).
+        Cold: newest valid checkpoint, else genesis (08 §2.1)."""
+        if self._cache is not None:
+            state, head = copy.deepcopy(self._cache[0]), self._cache[1]
+            records, head = self.chain.walk(head.next_slot, head.seq + 1, head.last_hash)
+            for _, rec, _ in records:
+                apply(state, rec["body"])
+            self._cache = (copy.deepcopy(state), head)
+            return state, head
+        state, head = self._cold_load()
+        self._cache = (copy.deepcopy(state), head)
+        return state, head
+
+    def _cold_load(self) -> tuple[dict, Head]:
         if self.use_checkpoints:
             for cp in self._checkpoints():
                 loaded = self._load_from(cp)
@@ -146,6 +161,7 @@ class Diary:
             if self.chain.publish(attempt) == "PUBLISHED":
                 apply(state, body)
                 new_head = Head(head.seq + 1, sha(attempt.data), json.loads(attempt.data)["nextSlot"])
+                self._cache = (copy.deepcopy(state), new_head)
                 self._maybe_checkpoint(state, new_head, attempt.slot)
                 return state, body
             # HEAD_ADVANCED: someone else took the slot; re-read and validate again

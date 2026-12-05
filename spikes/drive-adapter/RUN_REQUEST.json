@@ -1,6 +1,6 @@
 {
-  "purpose": "S5 first full run on the test Drive",
-  "st01_rounds": 100,
-  "st01_writers": 4,
-  "st11_saves": 20
+  "purpose": "S5 run 2: warm state cache (08 §2.1), ST-01 at the full 1000 rounds",
+  "st01_rounds": 1000,
+  "st01_writers": 8,
+  "st11_saves": 30
 }

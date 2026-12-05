@@ -73,12 +73,22 @@ class ST11_LoadAndMetrics(unittest.TestCase):
             self.assertEqual(diary.save("e1", f"op{i}").status, "COMMITTED")
             save.append(time.monotonic() - t)
         creates = storage.calls["create"] - creates_before
+        t = time.monotonic()
+        cold_cp = Diary(storage, manifest, "s1").load()
+        cold_cp_s = time.monotonic() - t
+        t = time.monotonic()
+        cold_genesis = Diary(storage, manifest, "s1", use_checkpoints=False).load()
+        cold_genesis_s = time.monotonic() - t
+        self.assertEqual(cold_cp, cold_genesis)
         c = client()
         REPORT["st11"] = {
             "saves": n,
             "autosave_ms_p50": pct(autosave, 0.5), "autosave_ms_p95": pct(autosave, 0.95),
             "save_ms_p50": pct(save, 0.5), "save_ms_p95": pct(save, 0.95),
             "creates_per_autosave_plus_save": round(creates / n, 2),
+            "global_publications": cold_genesis[1].seq,
+            "cold_start_from_checkpoint_s": round(cold_cp_s, 1),
+            "cold_start_from_genesis_s": round(cold_genesis_s, 1),
             "http_create_ms_p50": pct(c.metrics.get("create", []), 0.5),
             "http_read_ms_p50": pct(c.metrics.get("read", []), 0.5),
             "counters": dict(c.counters),
