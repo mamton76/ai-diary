@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "public_task_ids": [
-    "TASK-0001"
+    "TASK-0001",
+    "TASK-0002"
   ]
 }

@@ -20,3 +20,7 @@ local.properties
 
 # Firebase credentials
 app/google-services.json
+
+# Python
+__pycache__/
+*.pyc

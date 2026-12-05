@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TASK-0002 — формат файлов v1 и Save</title>
+<style>
+:root{
+  --bg:#f7f6f2;--surface:#fff;--ink:#1d1d1b;--muted:#5f5e58;--line:#dedbd2;
+  --accent:#2f5d8a;--accent-soft:#e3ecf5;--ok:#2e7d4f;--ok-soft:#e2f2e8;
+  --plan:#9a6a12;--plan-soft:#f8eed8;--warn:#a33b2b;--warn-soft:#f7e3df;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17181a;--surface:#212326;--ink:#ecebe6;--muted:#a5a39b;--line:#383a3e;
+  --accent:#8db6e0;--accent-soft:#25344a;--ok:#7fcf9c;--ok-soft:#1f3529;
+  --plan:#e2b867;--plan-soft:#3a3020;--warn:#f0907f;--warn-soft:#41261f;}}
+:root[data-theme="dark"]{
+  --bg:#17181a;--surface:#212326;--ink:#ecebe6;--muted:#a5a39b;--line:#383a3e;
+  --accent:#8db6e0;--accent-soft:#25344a;--ok:#7fcf9c;--ok-soft:#1f3529;
+  --plan:#e2b867;--plan-soft:#3a3020;--warn:#f0907f;--warn-soft:#41261f;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:960px;margin:0 auto;padding:0 16px}
+header{padding-top:28px}
+h1{font-size:1.6rem;margin:.2em 0}
+h2{font-size:1.25rem;margin:0 0 .6em}
+h3{font-size:1rem;margin:0 0 .3em}
+p{margin:.4em 0 .8em}
+.sub{color:var(--muted)}
+.badge{display:inline-block;font-size:.78rem;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav .tabs{max-width:960px;margin:0 auto;padding:8px 16px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}
+nav button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;border-radius:999px;font:inherit;font-size:.9rem;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+section{display:none;padding:22px 0 8px}
+section.on{display:block}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.ok{background:var(--ok-soft);border-color:transparent}
+.plan{background:var(--plan-soft);border-color:transparent}
+.warn{background:var(--warn-soft);border-color:transparent}
+.tag{font-size:.75rem;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.ok .tag{color:var(--ok)}.plan .tag{color:var(--plan)}.warn .tag{color:var(--warn)}
+ul{margin:.3em 0 .6em;padding-left:1.2em}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--accent-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+pre{font:.82rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;margin:0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.switch{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-bottom:12px}
+.switch button{border:0;background:var(--surface);color:var(--ink);padding:6px 14px;font:inherit;cursor:pointer}
+.switch button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.states button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:.9rem;cursor:pointer}
+.states button.next{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.states button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.side{background:var(--warn-soft)}
+.steps{list-style:none;padding:0;margin:0}
+.steps li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.steps li:last-child{border-bottom:0}
+.box{flex:0 0 22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.done .box{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.steps small{color:var(--muted);display:block}
+.legend{font-size:.85rem;color:var(--muted)}
+footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
+.theme{float:right;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer}
+.tree span{padding:1px 4px}
+.tree span.sel{background:var(--accent-soft);border-radius:4px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em}
+</style>
+</head>
+<body>
+<header>
+  <button class="theme" id="theme" type="button">Тема</button>
+  <span class="badge">TASK-0002</span><span class="badge">PR #13</span><span class="badge">проект [П], не утверждён</span>
+  <h1>Формат файлов v1 и протокол Save</h1>
+  <p class="sub">Как дневник будет лежать в Google Drive, что происходит при Save и после сбоя, что изменилось после ревью — и что нужно решить вам.</p>
+</header>
+<nav aria-label="Разделы"><div class="tabs" role="tablist" id="tabs"></div></nav>
+<main>
+
+<section id="goal" data-title="Что решаем">
+  <div class="card plan">
+    <h2>Решение, которое нужно от вас (шаг S6)</h2>
+    <p><b>Принять документы 07 (формат файлов) и 08 (Save и восстановление) как проект, по которому строится spike Drive-адаптера.</b></p>
+    <p>Это не окончательное утверждение. Документы остаются в статусе [П]. Окончательно они утверждаются только после того, как spike пройдёт тесты ST-01…ST-11 и вы подпишете его отчёт. До этого backend не меняет реальный дневник.</p>
+  </div>
+  <div class="grid">
+    <div class="card ok"><span class="tag">решено вами 16.11</span>
+      <h3>Раскладка папок</h3><p>Остаётся раскладка живого дневника <code>entries/ГГГГ/ММ/ГГГГ-ММ-ДД__&lt;id&gt;/</code>. При исправлении даты папка не переименовывается.</p></div>
+    <div class="card ok"><span class="tag">решено вами 16.11</span>
+      <h3>Читаемый entry.md</h3><p>Удобная копия начинается с шапки: заголовок, дата, пояс, теги. Файл понятен без приложения.</p></div>
+    <div class="card plan"><span class="tag">предложение Claude</span>
+      <h3>Автосейв в своей цепочке</h3><p>Автосейв больше не пишет в общую цепочку дневника: у каждой записи своя. Плюс checkpoint для быстрого холодного старта. Проверяется spike.</p></div>
+    <div class="card"><span class="tag">ревью Codex 22.11</span>
+      <h3>Независимая проверка</h3><p>4 замечания, все исправлены. Блокирующих замечаний к дизайну нет. Главное: зелёный CI не доказывает, что Save безопасен.</p></div>
+  </div>
+</section>
+
+<section id="drive" data-title="Как лежит в Drive">
+  <h2>Одна запись в Drive</h2>
+  <p class="legend">Синтетический пример из проверяемого fixture (<code>entry_demo</code>), не реальный дневник. Нажмите на строку.</p>
+  <div class="switch" role="group" aria-label="Режим">
+    <button type="button" data-view="human" aria-pressed="true">Что видит человек</button>
+    <button type="button" data-view="truth">Где источник истины</button>
+  </div>
+  <div class="grid">
+    <pre id="tree" class="tree" aria-label="Дерево файлов"></pre>
+    <div class="card" id="tree-info"></div>
+  </div>
+  <h3 style="margin-top:16px">entry.md с шапкой (решение 07/Q-02)</h3>
+  <pre>---
+title: Прогулка после велосипеда
+date: 2026-10-18
+timeZone: Europe/Belgrade
+tags: [вело, прогулка]
+---
+После велосипеда ещё прошлась пешком. #ВЕЛО</pre>
+  <p class="legend">Шапка есть только в удобной копии. Текст ревизии <code>revisions/&lt;id&gt;/text.md</code> остаётся чистым, хеши и сравнение NO_CHANGE считаются по нему. Заголовок и названия тегов здесь — синтетика для иллюстрации.</p>
+</section>
+
+<section id="save" data-title="Save по шагам">
+  <h2>Что происходит при нажатии Save</h2>
+  <p>Ключевая идея: сначала готовятся новые файлы, которые никто не видит, затем <b>одна</b> небольшая запись публикации делает видимыми сразу всё — новую ревизию, теги, результат операции. Половины новой версии не бывает.</p>
+  <div class="states" id="save-steps"></div>
+  <div class="card" id="save-info"></div>
+  <p class="legend">Шаг 4 — точка фиксации. До неё виден старый вариант, после неё — новый целиком. Шаг 6 может отставать: удобные копии файлов пересобираются из опубликованного.</p>
+</section>
+
+<section id="fail" data-title="Сбои">
+  <h2>Что будет, если что-то сломалось</h2>
+  <p>Выберите момент сбоя. Во всех случаях итог один из двух: Save опубликован целиком или безопасно не опубликован. Draft и история не теряются.</p>
+  <div class="states" id="fail-list"></div>
+  <div class="card" id="fail-info"></div>
+  <p class="legend">По таблице 08 §6, упрощённо. Это описание дизайна; что Drive действительно так себя ведёт, проверит spike (ST-03).</p>
+</section>
+
+<section id="change" data-title="Что изменилось">
+  <h2>Автосейв: до и после ревью</h2>
+  <div class="switch" role="group" aria-label="До или после">
+    <button type="button" data-ba="before">До</button>
+    <button type="button" data-ba="after" aria-pressed="true">После</button>
+  </div>
+  <div class="card" id="ba"></div>
+  <h2 style="margin-top:18px">Что ещё сделано</h2>
+  <div class="grid">
+    <div class="card"><h3>Устаревшее убрано</h3><p>Места, где 07/08 называли открытыми уже решённые вопросы (FQ-04, FQ-05, FQ-08/SQ-06, AQ-API-003/004), приведены к решениям.</p></div>
+    <div class="card"><h3>Добавлены объекты</h3><p>CaptureItem (входящие), Asset, Proposal (включая «Устарел» для дайджеста), Run, трекер и его события, checkpoint. Происхождение записи: пользовательская или синтетическая с типом.</p></div>
+    <div class="card"><h3>Checkpoint</h3><p>Каждые N публикаций (стартово 1000) снимок карты ресурсов. Холодный старт берёт последний проверенный checkpoint, а не перечитывает всю историю. Битый checkpoint игнорируется.</p></div>
+    <div class="card"><h3>Исправления по ревью</h3><p>Убрана циклическая ссылка по hash между checkpoint и публикацией; добавлен вид публикации CREATE; удалён лишний <code>.pyc</code>.</p></div>
+  </div>
+</section>
+
+<section id="checks" data-title="Проверки">
+  <div class="grid">
+    <div class="card ok"><span class="tag">CI проверяет</span>
+      <p>Схема JSON, точные хеши файлов, непрерывность цепочки, replay трёх фаз Save в примере, 8 негативных случаев (неверный hash, дубли тегов, устаревшее условие и др.).</p>
+      <p class="legend"><code>tools/format-check/check_format.py</code>, workflow <code>file-format-check.yml</code>.</p></div>
+    <div class="card warn"><span class="tag">CI не доказывает</span>
+      <p>Что Google Drive действительно даёт «создать один раз», что выдерживаются конкурирующие записи, повторы, обрывы сети и восстановление. Это проверяет только spike.</p></div>
+  </div>
+  <h2 style="margin-top:12px">Приёмочные тесты spike</h2>
+  <p class="legend">На отдельном тестовом Drive, только синтетика. Код и отчёт — исполнитель spike, проверка — второй агент, подпись — вы.</p>
+  <div class="scroll"><table><thead><tr><th>ID</th><th>Что проверяем</th><th>Когда пройдено</th></tr></thead><tbody id="st"></tbody></table></div>
+</section>
+
+<section id="decide" data-title="Решить">
+  <h2>Что нужно от вас</h2>
+  <ol class="steps" id="todo"></ol>
+  <div class="card plan" style="margin-top:14px">
+    <h3>Хвост, который остаётся на следующую итерацию</h3>
+    <p>Входные данные операций <b>CATALOG</b> и <b>LIFECYCLE</b> (<code>operationInput</code>) пока не описаны — только для команд над записью. Поэтому один критерий приёмки задачи не отмечен. Предложение: доописать в рамках spike, на P1 это не влияет.</p>
+  </div>
+  <h2 style="margin-top:18px">Шаги задачи</h2>
+  <ol class="steps" id="steps"></ol>
+</section>
+
+</main>
+<footer>
+  Все примеры синтетические (<code>docs/baseline/examples/file-format-v1/</code>), реальный дневник, Drive и Abacus не использовались. Ничего на этой странице не показывает работающий backend: это описание проекта и проверяемого примера.<br>
+  Источники: <code>docs/baseline/07-file-format-v1-draft.md</code>, <code>docs/baseline/08-save-recovery-design.md</code>, ревью и описание PR #13. Подготовил Claude, 2026-12-05.
+</footer>
+<script>
+(function(){
+  var secs=[].slice.call(document.querySelectorAll('main section'));
+  var tabs=document.getElementById('tabs');
+  function show(id){
+    secs.forEach(function(s){s.classList.toggle('on',s.id===id)});
+    [].forEach.call(tabs.children,function(b){b.setAttribute('aria-selected',b.dataset.id===id)});
+    try{history.replaceState(null,'','#'+id)}catch(e){}
+  }
+  secs.forEach(function(s){
+    var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.dataset.id=s.id;b.textContent=s.dataset.title;
+    b.onclick=function(){show(s.id)};tabs.appendChild(b);
+  });
+  var start=(location.hash||'').slice(1);
+  show(document.getElementById(start)&&start?start:'goal');
+
+  var root=document.documentElement;
+  document.getElementById('theme').onclick=function(){
+    var dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme=dark?'light':'dark';
+  };
+
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+
+  // Drive tree: [indent, name, human, truth, kind]  kind: v=view, t=truth, s=system
+  var T=[
+    [0,'AI-Diary/','Корень дневника в вашем Drive.','Всё ниже — ваши файлы; backend только координирует.','s'],
+    [1,'_system/commits/','Служебная папка, вручную не трогать.','Цепочка публикаций: последний непрерывный префикс и есть текущее состояние дневника.','t'],
+    [1,'_system/checkpoints/','Служебная папка.','Снимки карты ресурсов для быстрого старта; проверяются по hash, битый игнорируется.','t'],
+    [1,'entries/2026/10/2026-10-18__entry_demo/','Папка записи: дата в имени помогает найти её глазами.','Дата в имени — подсказка для навигации. Актуальная дата события — в ревизии; при её исправлении папка не переименовывается.','s'],
+    [2,'ENTRY.json','Текущие сведения о записи.','Удобная копия (materialized view), пересобирается из опубликованного состояния.','v'],
+    [2,'entry.md','Текст записи с шапкой — открывается в любом редакторе.','Удобная копия. Может ненадолго отставать от последней публикации.','v'],
+    [2,'states/<stateId>/ENTRY.json','История состояний записи.','Неизменяемые снимки состояния; на них ссылается публикация.','t'],
+    [2,'revisions/rev_demo_2/','Сохранённая версия записи.','Неизменяемая ревизия: revision.json + чистый text.md. Это и есть содержимое.','t'],
+    [2,'draft/slots/000007/','Черновик, который вы ещё не сохранили.','Цепочка автосейва этой записи: каждый слот создаётся один раз. Текущий Draft — последний слот от draftCursor.','t'],
+    [1,'catalogs/tags/snapshots/cat_2/','Каталог тегов.','Полный неизменяемый снимок каталога на версию; tags.json рядом — удобная копия.','t'],
+    [1,'assets/<assetId>/','Фото и файлы.','Оригиналы отдельно от записи; запись ссылается на них по assetId.','t'],
+    [1,'inbox/2026/10/<captureId>/','Входящие (например, из календаря).','CaptureItem: исходник неизменен, повторная доставка не создаёт дубль.','t']
+  ];
+  var view='human',sel=3;
+  function renderTree(){
+    document.getElementById('tree').innerHTML=T.map(function(r,i){
+      var mark=view==='truth'?(r[4]==='t'?' ●':r[4]==='v'?' ○':''):'';
+      return '<span data-i="'+i+'" class="'+(i===sel?'sel':'')+'" style="cursor:pointer;display:block">'+'  '.repeat(r[0])+esc(r[1])+mark+'</span>';
+    }).join('');
+    var r=T[sel];
+    document.getElementById('tree-info').innerHTML='<h3>'+esc(r[1])+'</h3><p>'+(view==='human'?r[2]:r[3])+'</p>'+(view==='truth'?'<p class="legend">● источник истины · ○ удобная копия</p>':'');
+    [].forEach.call(document.querySelectorAll('#tree span'),function(s){s.onclick=function(){sel=+s.dataset.i;renderTree()}});
+    [].forEach.call(document.querySelectorAll('[data-view]'),function(b){b.setAttribute('aria-pressed',b.dataset.view===view)});
+  }
+  [].forEach.call(document.querySelectorAll('[data-view]'),function(b){b.onclick=function(){view=b.dataset.view;renderTree()}});
+  renderTree();
+
+  // Save steps (08 §5)
+  var SV=[
+    ['0. Preflight','Проверить поля, право на запись и готовность всех вложений; последний сброс черновика.','Черновик ещё не сохранён; незагруженное вложение держит Save недоступным.'],
+    ['1. Register','Записать операцию с её id и входными данными; запись помечена «идёт Save».','«Сохранение…», редактор только для чтения.'],
+    ['2. Prepare','Подготовить новую ревизию, при новых тегах — новый каталог, новое состояние записи. Пока никто их не видит.','Виден прежний вариант и черновик, без половины новой версии.'],
+    ['3. Revalidate','Перечитать голову цепочки: не сменился ли владелец, базовая ревизия, черновик, каталог; сверить все хеши.','«Сохранение…» или конфликт, если условия нарушены.'],
+    ['4. Publish','Создать один раз следующий слот общей цепочки с новым состоянием. Точка фиксации.','Новая версия сохранена целиком.'],
+    ['5. Confirm','Прочитать публикацию и вернуть id ревизии этой же операции.','«Сохранено», редактор снова доступен.'],
+    ['6. Materialize','Обновить удобные копии, убрать использованный черновик, уведомить календарь и индексы.','Save уже состоялся; отдельная копия может догонять.']
+  ];
+  var sv=4,sb=document.getElementById('save-steps');
+  SV.forEach(function(s,i){var b=document.createElement('button');b.type='button';b.textContent=s[0];b.onclick=function(){sv=i;renderSave()};sb.appendChild(b)});
+  function renderSave(){
+    [].forEach.call(sb.children,function(b,i){b.setAttribute('aria-pressed',i===sv);b.classList.toggle('next',i===4&&sv!==4)});
+    var s=SV[sv];
+    document.getElementById('save-info').innerHTML='<h3>'+s[0]+(sv===4?' — точка фиксации':'')+'</h3><p><b>В хранилище:</b> '+s[1]+'</p><p><b>Видит пользователь:</b> '+s[2]+'</p>';
+  }
+  renderSave();
+
+  // Failures (08 §6)
+  var F=[
+    ['До Register','Операции в цепочке нет.','Всё по-прежнему, последний подтверждённый черновик на месте; повтор с тем же id допустим.'],
+    ['Register прошёл, ответ потерян','Операция и её вход уже в цепочке.','Найти ту же операцию и продолжить; редактор остаётся только для чтения.'],
+    ['Обрыв при загрузке файлов','Финальной публикации нет.','Ревизия не считается сохранённой; повтор той же операции или явная неудача с сохранённым черновиком.'],
+    ['Тайм-аут публикации','Исход неизвестен.','Прочитать точный слот цепочки. По одному тайм-ауту неудачу не объявлять.'],
+    ['Опубликовано, ответ потерян','В цепочке есть результат COMMITTED.','Вернуть ту же ревизию, новая не создаётся.'],
+    ['Слот занял кто-то другой','В слоте чужая операция.','Перечитать, перепроверить условия: безопасный повтор или конфликт. Чужое не перезаписывается.'],
+    ['Владелец сменился до публикации','Новая голова цепочки с другим epoch.','Стоп, черновик сохраняется, результат — конфликт.'],
+    ['Drive или OAuth недоступен','Доказательства публикации нет.','«Проверяем сохранение», локальную копию можно читать; ложного «Сохранено» нет.'],
+    ['Файл испорчен извне','Нарушена схема, hash или цепочка.','Остановить изменения хранилища и разбираться; дыру не пропускать.']
+  ];
+  var fi=3,fb=document.getElementById('fail-list');
+  F.forEach(function(f,i){var b=document.createElement('button');b.type='button';b.textContent=f[0];b.onclick=function(){fi=i;renderF()};fb.appendChild(b)});
+  function renderF(){
+    [].forEach.call(fb.children,function(b,i){b.setAttribute('aria-pressed',i===fi)});
+    var f=F[fi];
+    document.getElementById('fail-info').innerHTML='<h3>'+f[0]+'</h3><p><b>Как узнаём исход:</b> '+f[1]+'</p><p><b>Восстановление:</b> '+f[2]+'</p>';
+  }
+  renderF();
+
+  // Before / after autosave
+  var BA={
+    before:'<p>Каждый автосейв черновика меняет состояние записи, а оно меняется только публикацией в <b>общей</b> цепочке дневника.</p><ul><li>тысячи мелких служебных файлов в год;</li><li>задержка Drive API на каждом автосейве;</li><li>разные записи конкурируют за один слот;</li><li>холодный старт перечитывает всю историю.</li></ul>',
+    after:'<p>У каждой записи <b>своя</b> цепочка слотов автосейва <code>draft/slots/NNNNNN/</code>. В общую цепочку идут только Create, Save, Apply, Restore, Discard, lifecycle, каталог, входящие и checkpoint.</p><ul><li>автосейв одной записи не мешает другим;</li><li>Save «потребляет» конкретный слот черновика в общей публикации;</li><li>холодный старт — от последнего checkpoint.</li></ul><p class="legend">Предложение Claude, проверяется spike (ST-02, ST-11).</p>'
+  };
+  var ba='after';
+  function renderBA(){document.getElementById('ba').innerHTML=BA[ba];[].forEach.call(document.querySelectorAll('[data-ba]'),function(b){b.setAttribute('aria-pressed',b.dataset.ba===ba)})}
+  [].forEach.call(document.querySelectorAll('[data-ba]'),function(b){b.onclick=function(){ba=b.dataset.ba;renderBA()}});
+  renderBA();
+
+  // Spike tests (08 §11)
+  var ST=[
+    ['ST-01','N параллельных писателей в один слот общей цепочки','ровно один успех; за 1000 прогонов нет двух публикаций с одним номером'],
+    ['ST-02','То же для цепочки автосейва одной записи','один слот на версию; проигравший автосейв уходит в следующий слот без потери текста'],
+    ['ST-03','Обрыв процесса и сети до, во время и после публикации','после перезапуска: опубликовано или безопасно не опубликовано; ничего не потеряно'],
+    ['ST-04','Две записи одновременно создают одинаковый тег','один победитель, второй — конфликт с сохранённым черновиком'],
+    ['ST-05','Смена владельца между проверкой и публикацией','старый запрос не может дописать'],
+    ['ST-06','Повтор Save/Apply/Restore после потери ответа','тот же результат, без дубля'],
+    ['ST-07','Удалить кеш и пересобрать; старт от checkpoint и от genesis','состояние совпадает; checkpoint с неверным hash игнорируется'],
+    ['ST-08','Сбой после использования черновика, новый черновик, поздняя очистка','новый черновик не удалён, старый не всплывает'],
+    ['ST-09','Внешняя правка файлов, отзыв OAuth, неполный backup','правка обнаружена и не принята молча; при отзыве доступа запись блокируется без порчи'],
+    ['ST-10','Окончательное удаление','удалённые файлы не возвращаются из служебных копий'],
+    ['ST-11','Нагрузка: задержки, число файлов в месяц, квоты, файлы больше 32 MiB','цифры в отчёте; приемлемость решаете вы']
+  ];
+  document.getElementById('st').innerHTML=ST.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td></tr>'}).join('');
+
+  var TODO=[
+    [0,'Принять 07/08 как проект для spike','или назвать, что поменять до spike'],
+    [0,'Согласиться отдать operationInput для CATALOG/LIFECYCLE в spike','или доделать до мержа'],
+    [0,'Разрешить мерж PR #13','после этого Claude регистрирует задачу spike через реестр'],
+    [0,'После spike — подписать отчёт ST-01…ST-11','только тогда 07/08 утверждаются и разрешена работа с реальным дневником; к отчёту будет своя презентация']
+  ];
+  document.getElementById('todo').innerHTML=TODO.map(function(s,i){return '<li><span class="box">'+(i+1)+'</span><div>'+s[1]+'<small>'+s[2]+'</small></div></li>'}).join('');
+
+  var STEPS=[
+    [1,'S1 — прочитать 07, 08, схему, пример; сверить с решениями','Claude'],
+    [1,'S2 — убрать устаревшие места','Claude'],
+    [1,'S3 — ваши ответы по раскладке папок и шапке entry.md','вы, 16.11'],
+    [1,'S4 — дополнить формат, схему, пример; проверка и CI','Claude'],
+    [1,'S5 — независимое ревью','Codex, 22.11'],
+    [1,'S5a — исправления по ревью','Claude'],
+    [0,'S6 — ваше решение, статусы документов, эта презентация, plan.md','вы и Claude, сейчас']
+  ];
+  document.getElementById('steps').innerHTML=STEPS.map(function(s){return '<li class="'+(s[0]?'done':'')+'"><span class="box">'+(s[0]?'✓':'')+'</span><div>'+s[1]+'<small>'+s[2]+'</small></div></li>'}).join('');
+})();
+</script>
+</body>
+</html>
