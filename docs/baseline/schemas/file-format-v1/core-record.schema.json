@@ -736,98 +736,17 @@
       "additionalProperties": false
     },
     "operationInput": {
-      "type": "object",
-      "properties": {
-        "formatVersion": {
-          "const": "1.0.0-draft.1"
+      "oneOf": [
+        {
+          "$ref": "#/$defs/entryCommandInput"
         },
-        "schema": {
-          "const": "operation-input"
+        {
+          "$ref": "#/$defs/catalogCommandInput"
         },
-        "operationId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "enum": [
-            "SAVE",
-            "APPLY",
-            "RESTORE",
-            "AI_INITIAL_NORMALIZATION",
-            "AI_EXISTING_TAGS",
-            "DISCARD_DRAFT"
-          ]
-        },
-        "entryId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "baseRevisionId": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "draftId": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "draftVersion": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "frozenDraftRef": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/fileRef"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "mutationEpoch": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "parserVersion": {
-          "type": "string",
-          "minLength": 1
+        {
+          "$ref": "#/$defs/lifecycleCommandInput"
         }
-      },
-      "required": [
-        "formatVersion",
-        "schema",
-        "operationId",
-        "kind",
-        "entryId",
-        "baseRevisionId",
-        "draftId",
-        "draftVersion",
-        "frozenDraftRef",
-        "mutationEpoch",
-        "parserVersion"
-      ],
-      "additionalProperties": false
+      ]
     },
     "operation": {
       "type": "object",
@@ -2115,6 +2034,398 @@
         "createdAt"
       ],
       "additionalProperties": false
+    },
+    "entryCommandInput": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "const": "1.0.0-draft.1"
+        },
+        "schema": {
+          "const": "operation-input"
+        },
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "SAVE",
+            "APPLY",
+            "RESTORE",
+            "AI_INITIAL_NORMALIZATION",
+            "AI_EXISTING_TAGS",
+            "DISCARD_DRAFT"
+          ]
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseRevisionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draftId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draftVersion": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "frozenDraftRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/fileRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mutationEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "parserVersion": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "formatVersion",
+        "schema",
+        "operationId",
+        "kind",
+        "entryId",
+        "baseRevisionId",
+        "draftId",
+        "draftVersion",
+        "frozenDraftRef",
+        "mutationEpoch",
+        "parserVersion"
+      ],
+      "additionalProperties": false
+    },
+    "catalogCommandInput": {
+      "type": "object",
+      "description": "Вход операции над каталогом тегов (07 §6, §10). Без lease записи: согласование через baseCatalogVersion и повторную проверку на актуальной голове цепочки. Публикуется вместе с новым snapshot каталога и audit, без content Revision записей.",
+      "properties": {
+        "formatVersion": {
+          "const": "1.0.0-draft.1"
+        },
+        "schema": {
+          "const": "operation-input"
+        },
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "TAG_CREATE",
+            "TAG_RENAME",
+            "TAG_SET_ALIASES",
+            "TAG_SET_STYLE",
+            "TAG_DELETE",
+            "TAG_RESTORE",
+            "TAG_MERGE"
+          ]
+        },
+        "baseCatalogVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tagId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "aliases": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "typeId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mergeIntoTagId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "normalizationVersion": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "formatVersion",
+        "schema",
+        "operationId",
+        "kind",
+        "baseCatalogVersion",
+        "tagId",
+        "name",
+        "aliases",
+        "typeId",
+        "color",
+        "mergeIntoTagId",
+        "normalizationVersion"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "TAG_CREATE",
+                  "TAG_RENAME"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TAG_SET_ALIASES"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "aliases": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TAG_MERGE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "mergeIntoTagId": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "mergeIntoTagId": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "lifecycleCommandInput": {
+      "type": "object",
+      "description": "Вход lifecycle-операции записи (07 §3, 08 §9). Создаёт новый Entry state и audit, без content Revision. RESTORE_FROM_TRASH всегда даёт ACTIVE (FQ-08/SQ-01). Permanent delete сюда не входит: открытая часть FQ-08.",
+      "properties": {
+        "formatVersion": {
+          "const": "1.0.0-draft.1"
+        },
+        "schema": {
+          "const": "operation-input"
+        },
+        "operationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "ARCHIVE",
+            "UNARCHIVE",
+            "TRASH",
+            "RESTORE_FROM_TRASH"
+          ]
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseStateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedLifecycle": {
+          "enum": [
+            "ACTIVE",
+            "ARCHIVED",
+            "TRASH"
+          ]
+        },
+        "mutationEpoch": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "formatVersion",
+        "schema",
+        "operationId",
+        "kind",
+        "entryId",
+        "baseStateId",
+        "expectedLifecycle",
+        "mutationEpoch"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ARCHIVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expectedLifecycle": {
+                "const": "ACTIVE"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "UNARCHIVE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expectedLifecycle": {
+                "const": "ARCHIVED"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "TRASH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expectedLifecycle": {
+                "enum": [
+                  "ACTIVE",
+                  "ARCHIVED"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "RESTORE_FROM_TRASH"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "expectedLifecycle": {
+                "const": "TRASH"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [

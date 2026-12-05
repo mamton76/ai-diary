@@ -73,12 +73,12 @@
   - **Зависит от:** S4
   - **Результат / evidence:** —
 
-- [ ] **S6 — `operationInput` для CATALOG и LIFECYCLE в 07 и схеме**
+- [x] **S6 — `operationInput` для CATALOG и LIFECYCLE в 07 и схеме**
   - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
   - **Поставлен:** `2026-12-05T23:00:00+00:00`
-  - **Закрыт:** —
+  - **Закрыт:** `2026-12-06`
   - **Зависит от:** —
-  - **Результат / evidence:** —
+  - **Результат / evidence:** 07 §8.1 — три вида входа операции (содержимое Entry, каталог тегов, lifecycle); схема: `operationInput` = oneOf `entryCommandInput` / `catalogCommandInput` / `lifecycleCommandInput` с условиями (TAG_MERGE требует цель, lifecycle — допустимое исходное состояние); примеры `records/operation-input-catalog-merge.json`, `operation-input-lifecycle-trash.json`; `check_format.py` — OK; ручная проверка: ARCHIVE из TRASH и MERGE без цели отклоняются. Permanent delete не включён (FQ-08).
 
 - [ ] **S7 — Независимое ревью: тесты действительно воспроизводят сбои 08 §6**
   - **Исполнитель:** Codex · **Проверяет:** Product Owner
