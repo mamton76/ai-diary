@@ -28,7 +28,6 @@
 ### До web — P3
 
 - **UI-Q13** — точная раскладка компонентов ([Screens Spec](baseline/AI-Diary-Screens-Spec-v0.1.md)).
-- **WEB-008** — frontend hosting: тот же Cloud Run или статический хостинг Google; выбирается при реализации.
 
 ### До E1–E2 — P3/P4
 
@@ -58,6 +57,7 @@
 
 ## 3. Сделано недавно
 
+- **2026-12-05** — решения Product Owner по доставке: бэклог = статус `draft`, автоисполнение не больше одной задачи, WEB-008 (frontend hosting), сначала только синтетика ([§8](delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05)).
 - **2026-11-15** — [PR #9](https://github.com/mamton76/ai-diary/pull/9): FQ-05 закрыт целиком (SQ-07 формат времени, SQ-08 дата без основания, SQ-09 сравнение по местному времени записи); FQ-09; AQ-AI-003; AQ-AI-007; AQ-AI-011 — пустая неделя и устаревание дайджеста; FQ-10 отложен до измерений; независимое ревью PR.
 - **2026-11-08** — первый продуктовый AI и дайджест на раннем этапе (PQ-019, AQ-AI-012); модель трекеров (AQ-AI-010); веб-вопросы AQ-WEB-001…006; FQ-03, FQ-04; [ревью требований](audits/2026-11-08-requirements-review.md).
 
@@ -66,7 +66,7 @@
 Рабочие договорённости и предложения, ещё **не заменяющие утверждённый baseline**, записаны в [delivery-planning-2026-11-16.md](delivery-planning-2026-11-16.md).
 
 - При нарезке требований с Claude/ChatGPT сначала подготовить **проект бэклога** с трассировкой требований, зависимостями и этапами, приоритизировать ранние работающие вертикальные срезы и HTTPS-демонстрацию на синтетических данных.
-- Перед массовым созданием TASK-папок согласовать модель очереди: сейчас существуют `active/` и `completed/`; `backlog/` и автоматическое продвижение задач ещё **предложение**. Учитывать [PR #14](https://github.com/mamton76/ai-diary/pull/14) (draft регистратора, ещё не в master).
+- Модель очереди решена 2026-12-05 ([§8 заметки](delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05), [orchestration](agent-team/orchestration/README.md)). Регистратор ([PR #14](https://github.com/mamton76/ai-diary/pull/14)) в master; осталось проверить ручной пилотный dispatch и решить про branch protection на `master`.
 - Для первой реальной записи/изменения данных по-прежнему обязательны проверки безопасного Save, recovery, Drive adapter и OAuth; не использовать живой Abacus как тестовый стенд.
-- **WEB-008 остаётся открытым:** сравнить Cloudflare Pages, Firebase Hosting, статический Google hosting и общий Cloud Run, не меняя без решения принятый Kotlin/Ktor backend на Cloud Run. Cloudflare Pages для презентаций агентов — отдельный уже действующий контур.
+- WEB-008 решён 2026-12-05 ([requirements inventory](baseline/02-requirements-inventory.md#web-008--frontend-hosting)). Первый HTTPS vertical slice — только на синтетике. Cloudflare Pages для презентаций агентов — отдельный уже действующий контур.
 - CI на PR автоматический; deploy продукта — только после разрешения Product Owner и с rollback. Целевая голосовая цепочка ChatGPT → Actions → Claude → Codex пока не подключена.

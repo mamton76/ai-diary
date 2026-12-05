@@ -603,9 +603,10 @@ React + TypeScript + Vite, одностраничное приложение (SP
 **Основание:** [AQ-WEB-001](04-open-questions.threads/59_AQ-WEB-001_frontend-stack/00_thread.md), [AQ-WEB-006](04-open-questions.threads/60_AQ-WEB-006_sites-role/00_thread.md) (2026-11-08).
 
 ### WEB-008 — Frontend hosting
-**Статус:** РАБОЧЕЕ_НАПРАВЛЕНИЕ  
+**Статус:** ПОДТВЕРЖДЕНО  
 **Этап:** E0  
-Статическая сборка SPA отдаётся с того же Cloud Run или со статического хостинга Google; конкретный вариант выбирается при реализации (AQ-WEB-001).
+Статическая сборка SPA отдаётся с Firebase Hosting; запросы `/api/*` перенаправляются rewrites на backend в Cloud Run, frontend и API на одном домене. Preview-каналы Firebase открыты по ссылке, поэтому в них только синтетические данные.  
+**Основание:** решение Product Owner 2026-12-05, [delivery-planning-2026-11-16.md §8](../delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05). Ранее (AQ-WEB-001, 2026-11-08): «тот же Cloud Run или статический хостинг Google, выбирается при реализации».
 
 ### WEB-009 — На телефоне допустим упрощённый layout
 **Статус:** ПОДТВЕРЖДЕНО  
