@@ -16,6 +16,14 @@
 
 Первый GitHub adapter — ручной `workflow_dispatch` и сериализованный, fast-forward-only commit в master. У него нет связи с живым Claude/Codex execution и нет права auto-merge. Cloud runner adapters, получение комментариев и повторный review — последующие этапы TASK-0003, не считать их реализованными.
 
+## Бэклог и лимит исполнения (решение Product Owner 2026-12-05)
+
+- Отдельной папки `backlog/` нет: бэклог — задачи в статусе `draft` в `tasks/active/` и `registry.json`.
+- В `ready` задачу переводит только Product Owner; оркестратор не продвигает `draft` сам.
+- Пока одновременно исполняется не больше **одной** задачи. Увеличение лимита — отдельное решение.
+
+Основание: [delivery-planning-2026-11-16.md §8](../../delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05).
+
 ## Состояния
 
 | State | Смысл | Следующий шаг |
