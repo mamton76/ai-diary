@@ -1,10 +1,10 @@
 # Результат TASK-0002
 
-**Status:** ready-for-human
-**Date:** 2026-12-05 (решение Product Owner по S6)
+**Status:** completed
+**Date:** 2026-12-05 (решение Product Owner по S6; merge PR #13 — `1d2c086`)
 **External links:** [PR #13](https://github.com/mamton76/ai-diary/pull/13)
 **Presentation:** required — [`presentation/index.html`](presentation/index.html); вторая презентация — к отчёту spike
-**Presentation preview URL:** https://review-07-file-format.ai-diary-935.pages.dev/TASK-0002/index.html — Cloudflare Pages, превью ветки PR; открытие проверено Claude на деплое `1eb9a86` (https://b3de81dd.ai-diary-935.pages.dev/TASK-0002/index.html). Приватный вариант: https://claude.ai/artifact/MvKg7PDbEUJ2HjXv1cJ1dJ
+**Presentation preview URL:** https://ai-diary-935.pages.dev/TASK-0002/index.html — Cloudflare Pages, production из `master`; открытие проверено Claude 2026-12-05. Приватный вариант: https://claude.ai/artifact/MvKg7PDbEUJ2HjXv1cJ1dJ
 
 ## Что сделано
 
@@ -18,15 +18,13 @@ Review и доработка проекта формата файлов v1 (07) 
 | Tests / build / CI | **passed**: `file-format-check` (схема, hashes, цепочка, replay, 8 негативных случаев), `documentation` | GitHub Actions на PR #13 |
 | Independent review | Codex, 4 замечания, исправлены в `77a020f` | [ревью](https://github.com/mamton76/ai-diary/pull/13) |
 | Documentation Impact | 07, 08, схема, пример, threads 07/Q-01 и 07/Q-02, plan.md | diff PR #13 |
-| Presentation / human review | опубликована, открытие проверено; принятие — Product Owner | presentation/index.html |
+| Presentation / human review | опубликована на production, открытие проверено; принята Product Owner | presentation/index.html; https://ai-diary-935.pages.dev/TASK-0002/index.html |
 | Open blocking issues | для этой задачи нет; безопасность Save на реальном Drive не доказана — это gate spike (08 §11) | 08 §11 |
 
 ## Чего этот результат не доказывает
 
 CI проверяет только внутреннюю согласованность проекта. Create-once в Google Drive, конкурирующие записи, повторы, обрывы и восстановление проверяет spike (ST-01…ST-11). До подписанного отчёта spike backend не меняет реальный дневник.
 
-## Следующие шаги
+## Итог
 
-1. Merge PR #13 — решение Product Owner.
-2. Перенос задачи в `completed/`.
-3. Регистрация задачи spike через реестр задач (с `operationInput` для CATALOG/LIFECYCLE и второй презентацией).
+PR #13 слит Product Owner 2026-12-05, задача перенесена в `completed/`. Продолжение — отдельная задача spike Drive-адаптера (регистрируется через реестр задач): тесты ST-01…ST-11, `operationInput` для CATALOG/LIFECYCLE, вторая презентация к отчёту.

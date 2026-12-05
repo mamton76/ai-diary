@@ -8,7 +8,7 @@
       "title": "Review формата файлов v1 и протокола Save (07 / 08)",
       "requester": "Claude",
       "source": "https://github.com/mamton76/ai-diary/pull/13",
-      "status": "reserved-in-open-pr"
+      "status": "completed"
     },
     {
       "request_key": "bootstrap-task-0003",
@@ -26,7 +26,7 @@
       "title": "registrar",
       "requester": "mamton",
       "source": "",
-      "status": "registered-draft"
+      "status": "completed-pilot"
     }
   ]
 }
