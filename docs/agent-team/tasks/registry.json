@@ -27,6 +27,15 @@
       "requester": "mamton",
       "source": "",
       "status": "completed-pilot"
+    },
+    {
+      "request_key": "spike-drive-adapter-20261205",
+      "id": "TASK-0005",
+      "slug": "drive-adapter-spike",
+      "title": "Spike Drive-адаптера: create-once, сбои и восстановление (ST-01…ST-11)",
+      "requester": "Product Owner",
+      "source": "https://github.com/mamton76/ai-diary/pull/13",
+      "status": "registered-draft"
     }
   ]
 }
