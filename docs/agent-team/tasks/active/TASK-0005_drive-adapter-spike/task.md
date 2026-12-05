@@ -1,50 +1,122 @@
 # TASK-0005 — Spike Drive-адаптера: create-once, сбои и восстановление (ST-01…ST-11)
 
 **ID:** TASK-0005
-**Status:** draft
-**Owner / executor:** not assigned
+**Status:** ready
+**Owner / executor:** Claude (реализация); независимое ревью — Codex
 **Created:** `2026-12-05T22:41:46+00:00`
 **Request key:** `spike-drive-adapter-20261205`
 **Requested by:** Product Owner
 **Source:** https://github.com/mamton76/ai-diary/pull/13
-**Related tasks:** —
+**Related tasks:** [TASK-0002](../../completed/TASK-0002_review-file-format-save/task.md) (проект 07/08, принят как основа spike)
 **External links:** —
-**Presentation:** pending triage (required for nontrivial tasks)
+**Presentation:** required — вторая презентация TASK-0002/TASK-0005: отчёт spike, по решению Product Owner 2026-12-05
 **Presentation source:** —
 **Presentation preview URL:** not deployed
 
+**Status history:** `draft` — регистратор, 2026-12-05T22:41:46Z (run 47578317576). `ready` — Product Owner в чате с Claude 2026-12-05 («переводи в ready, возьми его»); Claude оформил план ниже.
+
 ## Цель и границы
 
-Уточнить при планировании. Создание этой записи **не разрешает агентам начинать работу**.
+Проверить на настоящем Google Drive, что протокол публикации из [08](../../../../baseline/08-save-recovery-design.md) §2–§6 работает: create-once по заранее выделенному file ID, конкурирующие писатели, повторы, обрывы и восстановление. Итог — подписанный Product Owner отчёт по ST-01…ST-11 (08 §11). Только после подписи 07/08 утверждаются окончательно и backend получает право менять реальный дневник.
+
+**Входит:**
+- минимальный Kotlin-адаптер публикации (`publishOnce(expectedHead, bytes)` → PUBLISHED / HEAD_ADVANCED / UNKNOWN) для общей цепочки и цепочки автосейва записи;
+- тестовый стенд: фейковый Drive в памяти с внедрением сбоев (без сети) и прогон тех же сценариев на настоящем тестовом Drive;
+- автоматические тесты ST-01…ST-11 с логами и отчётом;
+- `operationInput` для CATALOG и LIFECYCLE в 07 и схеме (перенесено из TASK-0002 решением PO);
+- отчёт и презентация.
+
+**Не входит:** production backend, API, UI, миграция живого дневника, Calendar/Abacus, выбор FQ-08 (retention). Код spike изолирован и не считается production-кодом; что переносится в P1 — решается по итогам.
 
 ## Канонический контекст
 
-Указать действующие документы требований, архитектуры и предыдущие задачи.
+- [07 — формат файлов v1](../../../../baseline/07-file-format-v1-draft.md), [08 — Save/recovery](../../../../baseline/08-save-recovery-design.md) (§2.1 примитив, §2.2 что проверить, §6 сбои, §11 тесты ST).
+- [Схема](../../../../baseline/schemas/file-format-v1/core-record.schema.json), [пример](../../../../baseline/examples/file-format-v1/save-with-new-tag.json), `tools/format-check/check_format.py`.
+- [Архитектура §4](../../../../architecture.md), [план реализации, Save protocol gate](../../../../implementation-plan-web-mvp.md).
 
 ## План и исполнители
 
-- [ ] **S1 — Согласовать scope, критерии и распределение ролей**
-  - **Исполнитель:** назначается
-  - **Проверяет:** Product Owner
-  - **Поставлен:** `2026-12-05T22:41:46+00:00`
+- [ ] **S1 — Подготовить внешние условия (Product Owner)**
+  - **Исполнитель:** Product Owner · **Проверяет:** Claude
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** —
+  - **Результат / evidence:** отдельный тестовый Google-аккаунт (не аккаунт с дневником); OAuth client + refresh token этого аккаунта в GitHub Actions secrets (`DRIVE_SPIKE_CLIENT_ID`, `DRIVE_SPIKE_CLIENT_SECRET`, `DRIVE_SPIKE_REFRESH_TOKEN`) и ID пустой тестовой папки (`DRIVE_SPIKE_ROOT_FOLDER_ID`) в environment `drive-spike`. Секреты в Git, чат и логи не попадают.
+
+- [ ] **S2 — Каркас spike, фейковый Drive и сценарии ST без сети**
+  - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
   - **Закрыт:** —
   - **Зависит от:** —
   - **Результат / evidence:** —
 
+- [ ] **S3 — Адаптер настоящего Drive (pre-generated ID, multipart create, чтение слота)**
+  - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** S2
+  - **Результат / evidence:** —
+
+- [ ] **S4 — Workflow ручного запуска на тестовом Drive**
+  - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** S1, S3
+  - **Результат / evidence:** `workflow_dispatch`, environment `drive-spike`, без запуска на PR и push.
+
+- [ ] **S5 — Прогон ST-01…ST-11, логи и цифры OPS-008**
+  - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** S4
+  - **Результат / evidence:** —
+
+- [ ] **S6 — `operationInput` для CATALOG и LIFECYCLE в 07 и схеме**
+  - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** —
+  - **Результат / evidence:** —
+
+- [ ] **S7 — Независимое ревью: тесты действительно воспроизводят сбои 08 §6**
+  - **Исполнитель:** Codex · **Проверяет:** Product Owner
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** S5, S6
+  - **Результат / evidence:** —
+
+- [ ] **S8 — Отчёт, презентация, подпись Product Owner, статусы 07/08**
+  - **Исполнитель:** Claude, Product Owner · **Проверяет:** Codex
+  - **Поставлен:** `2026-12-05T23:00:00+00:00`
+  - **Закрыт:** —
+  - **Зависит от:** S7
+  - **Результат / evidence:** —
+
+## Presentation / human-facing handoff
+
+- **Формат / путь:** `presentation/index.html`.
+- **Что демонстрируем:** результаты ST-01…ST-11 с логами, цифры нагрузки (OPS-008), найденные отличия поведения Drive от ожиданий 08, что меняется в 07/08.
+- **Acceptance:** открывается локально и на Cloudflare Pages; только синтетические данные; публикация — с согласия PO.
+
 ## Acceptance criteria
 
-- [ ] Утвердить проверяемые критерии и разрешённый scope.
-- [ ] Documentation Impact проверен.
+- [ ] ST-01…ST-11 автоматизированы и выполнены на тестовом Drive; по каждому — лог и итог в отчёте (критерии — 08 §11).
+- [ ] Те же сценарии проходят на фейковом Drive с внедрением сбоев в CI без сети и секретов.
+- [ ] Если Drive не даёт create-once без видимого неполного слота — это зафиксировано как провал gate, а не обойдено (08 §2.2).
+- [ ] `operationInput` для CATALOG и LIFECYCLE описан в 07 и схеме; `check_format.py` зелёный.
+- [ ] Независимое ревью без блокирующих замечаний.
+- [ ] Product Owner подписал отчёт; статусы 07/08 обновлены по итогу.
 
 ## Documentation Impact
 
-**Документы для проверки:** определить перед реализацией.
-**Изменения:** пока не выполнялись.
+- **Документы для проверки:** 07, 08 (§2.2, §11), схема, plan.md, implementation-plan-web-mvp.md (Save protocol gate).
+- **Предполагаемые изменения:** 08 §2.2 — подтверждено/опровергнуто по фактам; 07 — operationInput CATALOG/LIFECYCLE; статусы 07/08 после подписи; plan.md.
+- **Требования / архитектурные решения на согласование:** если примитив не проходит — выбор другого примитива выносится Product Owner через discussion thread.
 
 ## Безопасность / запрещённые действия
 
-Без auto-merge/deploy; никаких реальных Google Drive/Calendar/Abacus или пользовательских данных.
+Только отдельный тестовый Google-аккаунт и синтетические данные; аккаунт и папки с реальным дневником, Calendar и Abacus не трогаются. OAuth-секреты только в GitHub environment secrets, не в Git, логах, отчёте и чате. Workflow с секретами — только ручной запуск. Без auto-merge и deploy.
 
 ## Открытые вопросы
 
-Определить при планировании.
+- S1 зависит от Product Owner: тестовый аккаунт и секреты.
