@@ -1,0 +1,81 @@
+name: Register portable agent-team task
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_key:
+        description: "Unique durable idempotency key (e.g. request-20261116-abc123)"
+        required: true
+        type: string
+      slug:
+        description: "Short English kebab-case slug, 4-64 chars"
+        required: true
+        type: string
+      title:
+        description: "Human-readable title (no sensitive data)"
+        required: true
+        type: string
+      requester:
+        description: "Requester name or agent role"
+        required: true
+        type: string
+      source:
+        description: "Optional URL to approved discussion or task proposal"
+        required: false
+        type: string
+
+# A serialized registration queue plus a fast-forward-only git push.
+# Registering a draft task does not trigger cloud agents and does not authorize execution:
+# the created task.md has Status: draft until the Product Owner changes it.
+#
+# Who may dispatch (see docs/agent-team/registrar/README.md, «Авторизация»):
+#   1. GitHub itself allows workflow_dispatch only for accounts with write access.
+#   2. The job runs only for actors listed in the repository variable
+#      REGISTRAR_ALLOWED_ACTORS (JSON array); if unset — only the repository owner.
+#      Agent tokens are therefore refused unless the PO adds them explicitly.
+#   3. The job uses the environment `task-registrar`; the PO can add required reviewers
+#      there so every dispatch waits for an explicit approval.
+concurrency:
+  group: agent-team-registrar-master
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: write
+
+jobs:
+  register:
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      contains(fromJSON(vars.REGISTRAR_ALLOWED_ACTORS || format('["{0}"]', github.repository_owner)), github.actor)
+    environment: task-registrar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REQUEST_KEY: ${{ inputs.request_key }}
+      TASK_SLUG: ${{ inputs.slug }}
+      TASK_TITLE: ${{ inputs.title }}
+      REQUESTER: ${{ inputs.requester }}
+      SOURCE: ${{ inputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify registrar tests (including git race tests)
+        run: python3 -m unittest discover -s scripts/agent-team -p 'test_register_task.py'
+      - name: Register draft in master (fast-forward push, retries, no force)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 scripts/agent-team/register_task.py --push --remote origin --branch master --attempts 6 \
+            --request-key "$REQUEST_KEY" \
+            --slug "$TASK_SLUG" \
+            --title "$TASK_TITLE" \
+            --requester "$REQUESTER" \
+            --source "$SOURCE" | tee -a "$GITHUB_STEP_SUMMARY"

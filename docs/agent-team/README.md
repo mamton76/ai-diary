@@ -18,6 +18,7 @@
 | Текущий протокол исполнения | [orchestration/README.md](orchestration/README.md) |
 | История решений о команде | collaboration/decisions/ и orchestration/decisions/ |
 | Реестр и жизненный цикл задач | [tasks/README.md](tasks/README.md) |
+| Централизованная выдача TASK-ID | [registrar/README.md](registrar/README.md) — workflow и миграция существующих номеров |
 | Активные и завершённые задачи | tasks/active/ и tasks/completed/ |
 | Шаблоны переносимых записей | [templates/](templates/) |
 | Публикация презентаций | [publishing/README.md](publishing/README.md) — переносимый HTML, allowlist и настройки preview |
@@ -39,4 +40,4 @@
 
 В этом PR создаются **документы, шаблоны и проверка конкатенации**. Запуск Claude Cloud, Codex Cloud, синхронизация GitHub Issues и автоматический возврат ревью в исполнение **не реализованы**. Их подключение требует отдельной задачи, проверки доступных API/авторизации и безопасности. Не выдавать описанный ниже workflow за запущенный сервис.
 
-Начальная задача, фиксирующая эту договорённость: [TASK-0001_agent-team-protocol](tasks/active/TASK-0001_agent-team-protocol/task.md).
+Начальная задача, фиксирующая эту договорённость (завершена): [TASK-0001_agent-team-protocol](tasks/completed/TASK-0001_agent-team-protocol/task.md).

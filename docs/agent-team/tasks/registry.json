@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "requests": [
+    {
+      "request_key": "bootstrap-pr-13",
+      "id": "TASK-0002",
+      "slug": "review-file-format-save",
+      "title": "Review формата файлов v1 и протокола Save (07 / 08)",
+      "requester": "Claude",
+      "source": "https://github.com/mamton76/ai-diary/pull/13",
+      "status": "reserved-in-open-pr"
+    },
+    {
+      "request_key": "bootstrap-task-0003",
+      "id": "TASK-0003",
+      "slug": "agent-team-orchestration-mvp",
+      "title": "Единый регистратор и MVP оркестрации агентов",
+      "requester": "ChatGPT",
+      "source": "https://github.com/mamton76/ai-diary",
+      "status": "bootstrap-in-pr"
+    },
+    {
+      "request_key": "pilot-20261205-1",
+      "id": "TASK-0004",
+      "slug": "registrar-pilot",
+      "title": "registrar",
+      "requester": "mamton",
+      "source": "",
+      "status": "registered-draft"
+    }
+  ]
+}
