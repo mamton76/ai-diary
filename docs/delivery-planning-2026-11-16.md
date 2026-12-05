@@ -87,4 +87,6 @@
 3. **WEB-008 — хостинг на Google:** Firebase Hosting для статической сборки SPA, запросы `/api/*` через rewrites на Cloud Run (один домен — проще cookies/OAuth, без CORS). Перенесено в [requirements inventory](baseline/02-requirements-inventory.md#web-008--frontend-hosting) и [architecture](architecture.md). Cloudflare Pages остаётся отдельным контуром для синтетических презентаций агентов.
 4. **Сначала только синтетика.** Публичные preview (включая preview-каналы Firebase, доступные по ссылке) и тестовый UI работают только на синтетических данных. Подключение реального дневника — отдельным решением после закрытия блокеров §6 п. 5.
 
-**Ещё открыто:** включать ли branch protection на `master` (запрет прямого push, обязательный PR); ручной пилотный dispatch регистратора.
+5. **Защита `master` включена** Product Owner (ruleset `protect-master`): запрещены удаление ветки и force-push. Обязательный PR не включён — иначе регистратору понадобился бы отдельный bypass. Подробности — [registrar](agent-team/registrar/README.md).
+
+**Ещё открыто:** ручной пилотный dispatch регистратора.

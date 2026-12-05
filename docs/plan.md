@@ -66,7 +66,7 @@
 Рабочие договорённости и предложения, ещё **не заменяющие утверждённый baseline**, записаны в [delivery-planning-2026-11-16.md](delivery-planning-2026-11-16.md).
 
 - При нарезке требований с Claude/ChatGPT сначала подготовить **проект бэклога** с трассировкой требований, зависимостями и этапами, приоритизировать ранние работающие вертикальные срезы и HTTPS-демонстрацию на синтетических данных.
-- Модель очереди решена 2026-12-05 ([§8 заметки](delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05), [orchestration](agent-team/orchestration/README.md)). Регистратор ([PR #14](https://github.com/mamton76/ai-diary/pull/14)) в master; осталось проверить ручной пилотный dispatch и решить про branch protection на `master`.
+- Модель очереди решена 2026-12-05 ([§8 заметки](delivery-planning-2026-11-16.md#8-решения-product-owner-2026-12-05), [orchestration](agent-team/orchestration/README.md)). Регистратор ([PR #14](https://github.com/mamton76/ai-diary/pull/14)) в master; защита `master` (запрет force-push и удаления) включена; осталось проверить ручной пилотный dispatch.
 - Для первой реальной записи/изменения данных по-прежнему обязательны проверки безопасного Save, recovery, Drive adapter и OAuth; не использовать живой Abacus как тестовый стенд.
 - WEB-008 решён 2026-12-05 ([requirements inventory](baseline/02-requirements-inventory.md#web-008--frontend-hosting)). Первый HTTPS vertical slice — только на синтетике. Cloudflare Pages для презентаций агентов — отдельный уже действующий контур.
 - CI на PR автоматический; deploy продукта — только после разрешения Product Owner и с rollback. Целевая голосовая цепочка ChatGPT → Actions → Claude → Codex пока не подключена.
