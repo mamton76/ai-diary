@@ -1,0 +1,333 @@
+"""Minimal diary protocol over the chains: just enough of 07/08 to run ST scenarios.
+
+Global chain: CREATE, LEASE, REGISTER, SAVE, FAIL, CHECKPOINT_MARK.
+Per-entry Draft chain: autosave slots (07 §5.1). Current Draft = last slot from draftCursor.
+Every global mutation re-reads the head, validates on it, then appends; a lost
+race (HEAD_ADVANCED) means re-read and validate again, never resend blindly.
+"""
+from __future__ import annotations
+
+import copy
+import json
+from dataclasses import dataclass
+
+from .chain import Chain, CorruptChain, Head, UnknownOutcome, encode, sha
+from .storage import Storage, Unavailable
+
+
+class Conflict(Exception):
+    pass
+
+
+class _Done(Exception):
+    def __init__(self, op):
+        self.op = op
+
+
+@dataclass
+class SaveResult:
+    status: str                     # COMMITTED | CONFLICT | NO_DRAFT | IDEMPOTENCY_MISMATCH
+    revision_id: str | None = None
+    reason: str | None = None
+
+
+def empty_state() -> dict:
+    return {"entries": {}, "ops": {}, "tags": {}}
+
+
+def apply(state: dict, body: dict) -> None:
+    kind = body["kind"]
+    entries, ops = state["entries"], state["ops"]
+    if kind == "CREATE":
+        entries[body["entryId"]] = {
+            "draftManifest": body["draftManifest"],
+            "draftCursor": {"slot": body["draftFirstSlot"], "seq": 1, "prev": None},
+            "epoch": 0, "owner": None, "rev": None, "pending": None,
+        }
+    elif kind == "LEASE":
+        e = entries[body["entryId"]]
+        e["epoch"], e["owner"] = body["epoch"], body["owner"]
+    elif kind == "REGISTER":
+        ops[body["operationId"]] = {
+            "status": "PREPARING", "entryId": body["entryId"], "fingerprint": body["fingerprint"],
+            "epoch": body["epoch"], "baseRev": body["baseRev"], "draft": body["draft"],
+            "revisionId": body["revisionId"], "revisionBlob": body["revisionBlob"],
+        }
+        entries[body["entryId"]]["pending"] = body["operationId"]
+    elif kind == "SAVE":
+        e = entries[body["entryId"]]
+        e["rev"] = {"id": body["revisionId"], "blob": body["revisionBlob"]}
+        e["draftCursor"] = body["draftCursorAfter"]
+        e["pending"] = None
+        for tag in body["newTags"]:
+            state["tags"][tag["name"].casefold()] = tag["tagId"]
+        op = ops[body["operationId"]]
+        op["status"] = "COMMITTED"
+    elif kind == "FAIL":
+        ops[body["operationId"]]["status"] = "FAILED"
+        ops[body["operationId"]]["reason"] = body["reason"]
+        entries[body["entryId"]]["pending"] = None
+    elif kind == "CHECKPOINT_MARK":
+        pass
+    else:
+        raise CorruptChain(f"unknown publication kind {kind}")
+
+
+class Diary:
+    def __init__(self, storage: Storage, manifest_id: str, session: str, checkpoint_every: int = 0,
+                 use_checkpoints: bool = True):
+        self.storage = storage
+        self.manifest_id = manifest_id
+        self.session = session
+        self.chain = Chain(storage, "commits")
+        self.checkpoint_every = checkpoint_every
+        self.use_checkpoints = use_checkpoints
+
+    @staticmethod
+    def init(storage: Storage) -> str:
+        return Chain(storage, "commits").bootstrap()
+
+    # --- reading -------------------------------------------------------------
+    def load(self) -> tuple[dict, Head]:
+        if self.use_checkpoints:
+            for cp in self._checkpoints():
+                loaded = self._load_from(cp)
+                if loaded is not None:
+                    return loaded
+        state = empty_state()
+        records, head = self.chain.walk(self.chain.first_slot(self.manifest_id))
+        for _, rec, _ in records:
+            apply(state, rec["body"])
+        return state, head
+
+    def _checkpoints(self) -> list[str]:
+        names = self.storage.list_names("checkpoint/")
+        return [fid for fid, _ in sorted(names, key=lambda x: x[1], reverse=True)]
+
+    def _load_from(self, checkpoint_id: str):
+        """Verified start from a checkpoint, or None to fall back to an older one / genesis."""
+        raw = self.storage.read(checkpoint_id)
+        try:
+            cp = json.loads(raw)
+            if sha(encode(cp["state"])) != cp["stateSha"]:
+                return None
+            ref = cp["publicationRef"]
+            pub = self.storage.read(ref["slot"])
+            if pub is None or sha(pub) != ref["sha"]:
+                return None
+            pub_rec = json.loads(pub)
+            if pub_rec["sequence"] != ref["seq"] or pub_rec["nextSlot"] != cp["nextSlot"]:
+                return None
+        except (ValueError, KeyError, TypeError):
+            return None
+        state = copy.deepcopy(cp["state"])
+        records, head = self.chain.walk(cp["nextSlot"], ref["seq"] + 1, ref["sha"])
+        for _, rec, _ in records:
+            apply(state, rec["body"])
+        return state, head
+
+    def draft_chain(self, entry_id: str) -> Chain:
+        return Chain(self.storage, f"draft:{entry_id}")
+
+    def current_draft(self, state: dict, entry_id: str):
+        cursor = state["entries"][entry_id]["draftCursor"]
+        records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
+        if not records:
+            return None, head
+        slot, rec, digest = records[-1]
+        return {"slot": slot, "seq": rec["sequence"], "sha": digest, "body": rec["body"]}, head
+
+    # --- global publication with revalidation --------------------------------
+    def _publish(self, build) -> tuple[dict, dict]:
+        while True:
+            state, head = self.load()
+            body = build(state)
+            attempt = self.chain.prepare(head, body)
+            if self.chain.publish(attempt) == "PUBLISHED":
+                apply(state, body)
+                new_head = Head(head.seq + 1, sha(attempt.data), json.loads(attempt.data)["nextSlot"])
+                self._maybe_checkpoint(state, new_head, attempt.slot)
+                return state, body
+            # HEAD_ADVANCED: someone else took the slot; re-read and validate again
+
+    def _maybe_checkpoint(self, state: dict, head: Head, last_slot: str) -> None:
+        if not self.checkpoint_every or head.seq % self.checkpoint_every:
+            return
+        snapshot = copy.deepcopy(state)
+        data = encode({
+            "publicationRef": {"seq": head.seq, "slot": last_slot, "sha": head.last_hash},
+            "nextSlot": head.next_slot, "state": snapshot, "stateSha": sha(encode(snapshot)),
+        })
+        cp_id = self.storage.generate_ids(1)[0]
+        self.storage.create(cp_id, f"checkpoint/{head.seq:08d}", data)
+
+    # --- commands --------------------------------------------------------------
+    def create_entry(self, entry_id: str) -> None:
+        dchain = self.draft_chain(entry_id)
+        manifest = dchain.bootstrap()
+        first = dchain.first_slot(manifest)
+
+        def build(state):
+            if entry_id in state["entries"]:
+                raise Conflict("entry exists")
+            return {"kind": "CREATE", "entryId": entry_id, "draftManifest": manifest, "draftFirstSlot": first}
+        self._publish(build)
+
+    def acquire(self, entry_id: str) -> int:
+        """Take (or take over) the editing lease; old epochs are fenced by this publication."""
+        def build(state):
+            e = state["entries"][entry_id]
+            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1}
+        _, body = self._publish(build)
+        return body["epoch"]
+
+    def autosave(self, entry_id: str, text: str, tags: list[dict]) -> int:
+        """Write a full Draft snapshot into the entry's own chain. Returns its slot sequence."""
+        state, _ = self.load()
+        e = state["entries"][entry_id]
+        if e["owner"] != self.session:
+            raise Conflict("not the lease owner")
+        dchain = self.draft_chain(entry_id)
+        body = {"text": text, "tags": tags, "epoch": e["epoch"], "baseRev": (e["rev"] or {}).get("id")}
+        while True:
+            c = e["draftCursor"]
+            _, head = dchain.walk(c["slot"], c["seq"], c["prev"])
+            attempt = dchain.prepare(head, body)
+            if dchain.publish(attempt) == "PUBLISHED":
+                return head.seq + 1
+            # lost the slot to a concurrent autosave: retry into the next one, text kept
+
+    def save(self, entry_id: str, op_id: str) -> SaveResult:
+        state, _ = self.load()
+        op = state["ops"].get(op_id)
+        if op is None:
+            e = state["entries"][entry_id]
+            if e["owner"] != self.session:
+                return SaveResult("CONFLICT", reason="not the lease owner")
+            draft, _ = self.current_draft(state, entry_id)
+            if draft is None:
+                return SaveResult("NO_DRAFT")
+            base = (e["rev"] or {}).get("id")
+            fingerprint = sha(encode({"entryId": entry_id, "baseRev": base, "draft": draft["sha"], "epoch": e["epoch"]}))
+            blob_id = self.storage.generate_ids(1)[0]
+            draft_ref = {"slot": draft["slot"], "seq": draft["seq"], "sha": draft["sha"]}
+
+            def build_register(st):
+                if op_id in st["ops"]:
+                    raise _Done(st["ops"][op_id])
+                cur = st["entries"][entry_id]
+                if cur["epoch"] != e["epoch"] or cur["owner"] != self.session:
+                    raise Conflict("owner changed before register")
+                if (cur["rev"] or {}).get("id") != base or cur["pending"]:
+                    raise Conflict("base changed or another save pending")
+                return {"kind": "REGISTER", "operationId": op_id, "entryId": entry_id, "fingerprint": fingerprint,
+                        "epoch": e["epoch"], "baseRev": base, "draft": draft_ref,
+                        "revisionId": f"rev_{op_id}", "revisionBlob": blob_id}
+            try:
+                state, _ = self._publish(build_register)
+            except _Done:
+                state, _ = self.load()
+            except Conflict as exc:
+                return SaveResult("CONFLICT", reason=str(exc))
+            op = state["ops"][op_id]
+        if op["entryId"] != entry_id:
+            return SaveResult("IDEMPOTENCY_MISMATCH")
+        if op["status"] == "COMMITTED":
+            return SaveResult("COMMITTED", op["revisionId"])
+        if op["status"] == "FAILED":
+            return SaveResult("CONFLICT", reason=op.get("reason"))
+
+        # Prepare: immutable revision blob, create-once with the ID fixed at REGISTER
+        draft_raw = self.storage.read(op["draft"]["slot"])
+        if draft_raw is None or sha(draft_raw) != op["draft"]["sha"]:
+            raise CorruptChain("frozen draft input missing or changed")
+        draft_rec = json.loads(draft_raw)
+        blob = encode({"revisionId": op["revisionId"], "entryId": entry_id, "operationId": op_id,
+                       "previousRevisionId": op["baseRev"], "text": draft_rec["body"]["text"],
+                       "tagIds": [t["tagId"] for t in draft_rec["body"]["tags"]]})
+        self._create_blob(op["revisionBlob"], blob)
+        new_tags = [{"tagId": t["tagId"], "name": t["name"]} for t in draft_rec["body"]["tags"] if t.get("new")]
+
+        def build_save(st):
+            o = st["ops"][op_id]
+            if o["status"] != "PREPARING":
+                raise _Done(o)
+            cur = st["entries"][entry_id]
+            if cur["epoch"] != o["epoch"] or cur["owner"] != self.session:
+                raise Conflict("lease taken over")
+            if (cur["rev"] or {}).get("id") != o["baseRev"] or cur["pending"] != op_id:
+                raise Conflict("base revision changed")
+            for tag in new_tags:
+                owner = st["tags"].get(tag["name"].casefold())
+                if owner is not None and owner != tag["tagId"]:
+                    raise Conflict(f"tag name '{tag['name']}' taken")
+            return {"kind": "SAVE", "operationId": op_id, "entryId": entry_id, "epoch": o["epoch"],
+                    "baseRev": o["baseRev"], "revisionId": o["revisionId"],
+                    "revisionBlob": {"id": o["revisionBlob"], "sha": sha(blob)}, "newTags": new_tags,
+                    "draftCursorAfter": {"slot": draft_rec["nextSlot"], "seq": draft_rec["sequence"] + 1,
+                                         "prev": o["draft"]["sha"]}}
+        try:
+            self._publish(build_save)
+        except _Done as done:
+            if done.op["status"] == "COMMITTED":
+                return SaveResult("COMMITTED", done.op["revisionId"])
+            return SaveResult("CONFLICT", reason=done.op.get("reason"))
+        except Conflict as exc:
+            self._fail(entry_id, op_id, str(exc))
+            return SaveResult("CONFLICT", reason=str(exc))
+        return SaveResult("COMMITTED", op["revisionId"])
+
+    def _create_blob(self, blob_id: str, blob: bytes, retries: int = 3) -> None:
+        """Same bytes into the same pre-generated ID: a retry can never produce a second blob."""
+        for _ in range(retries + 1):
+            try:
+                result = self.storage.create(blob_id, "revision", blob)
+            except Unavailable:
+                result = None
+            try:
+                existing = self.storage.read(blob_id)
+            except Unavailable:
+                continue
+            if existing is None:
+                if result == "CREATED":
+                    raise CorruptChain("created blob reads empty")
+                continue
+            if existing != blob:
+                raise CorruptChain("revision blob differs from frozen input")
+            return
+        raise UnknownOutcome("revision blob create unresolved")
+
+    def _fail(self, entry_id: str, op_id: str, reason: str) -> None:
+        """Definite failure is itself a publication: it releases pending, Draft stays."""
+        def build(st):
+            if st["ops"][op_id]["status"] != "PREPARING":
+                raise _Done(st["ops"][op_id])
+            return {"kind": "FAIL", "operationId": op_id, "entryId": entry_id, "reason": reason}
+        try:
+            self._publish(build)
+        except _Done:
+            pass
+
+    def cleanup_consumed_drafts(self, entry_id: str, from_slot: str, from_seq: int, from_prev: str | None) -> int:
+        """Delete Draft slots strictly before the *current* cursor, read fresh from the chain.
+
+        Callers may hold stale knowledge (late cleanup); the bound comes from state, not from them.
+        """
+        state, _ = self.load()
+        cursor = state["entries"][entry_id]["draftCursor"]
+        records, _ = self.draft_chain(entry_id).walk(from_slot, from_seq, from_prev)
+        deleted = 0
+        for slot, rec, _ in records:
+            if rec["sequence"] < cursor["seq"] and slot != cursor["slot"]:
+                self.storage.delete(slot)
+                deleted += 1
+        return deleted
+
+    def revision_text(self, state: dict, entry_id: str) -> str | None:
+        rev = state["entries"][entry_id]["rev"]
+        if rev is None:
+            return None
+        raw = self.storage.read(rev["blob"]["id"])
+        if raw is None or sha(raw) != rev["blob"]["sha"]:
+            raise CorruptChain("revision blob missing or changed")
+        return json.loads(raw)["text"]

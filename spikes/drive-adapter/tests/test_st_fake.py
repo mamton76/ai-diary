@@ -1,0 +1,350 @@
+"""ST-01…ST-11 (08 §11) on the in-memory fake Drive.
+
+These prove the protocol logic under injected faults. They do NOT prove that
+Google Drive behaves like the fake: the same scenarios run on the test Drive in S5.
+"""
+import json
+import threading
+import unittest
+
+from spike.chain import Chain, CorruptChain, UnknownOutcome
+from spike.diary import Diary
+from spike.fake_drive import FakeDrive, Fault
+from spike.storage import Crash, Unavailable
+
+
+def setup(entry="e1", session="s1", checkpoint_every=0):
+    drive = FakeDrive()
+    manifest = Diary.init(drive)
+    diary = Diary(drive, manifest, session, checkpoint_every=checkpoint_every)
+    diary.create_entry(entry)
+    diary.acquire(entry)
+    return drive, manifest, diary
+
+
+def save_bodies(diary):
+    """All global publications of kind SAVE, read straight from the chain."""
+    records, _ = diary.chain.walk(diary.chain.first_slot(diary.manifest_id))
+    return [rec["body"] for _, rec, _ in records if rec["body"]["kind"] == "SAVE"]
+
+
+def is_global_slot(name):
+    return lambda fid, n: n == "commits/slot"
+
+
+class ST01_ConcurrentWritersGlobalChain(unittest.TestCase):
+    def test_one_winner_per_slot_over_1000_rounds(self):
+        drive = FakeDrive()
+        chain = Chain(drive, "commits")
+        manifest = chain.bootstrap()
+        writers = 8
+        for rnd in range(1000):
+            _, head = chain.walk(chain.first_slot(manifest)) if rnd == 0 else (None, head)
+            attempts = [chain.prepare(head, {"round": rnd, "writer": w}) for w in range(writers)]
+            results = [None] * writers
+            barrier = threading.Barrier(writers)
+
+            def run(i):
+                barrier.wait()
+                results[i] = chain.publish(attempts[i])
+            threads = [threading.Thread(target=run, args=(i,)) for i in range(writers)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            self.assertEqual(results.count("PUBLISHED"), 1, f"round {rnd}: {results}")
+            self.assertEqual(results.count("HEAD_ADVANCED"), writers - 1)
+            winner = attempts[results.index("PUBLISHED")]
+            rec = json.loads(winner.data)
+            from spike.chain import Head, sha
+            head = Head(rec["sequence"], sha(winner.data), rec["nextSlot"])
+        records, final = chain.walk(chain.first_slot(manifest))
+        self.assertEqual(len(records), 1000)
+        self.assertEqual([r["sequence"] for _, r, _ in records], list(range(1, 1001)))
+
+
+class ST02_ConcurrentAutosaveDraftChain(unittest.TestCase):
+    def test_loser_moves_to_next_slot_without_losing_text(self):
+        drive, manifest, diary = setup()
+        texts = [f"draft text {i}" for i in range(6)]
+        seqs = [None] * len(texts)
+        barrier = threading.Barrier(len(texts))
+
+        def run(i):
+            barrier.wait()
+            seqs[i] = diary.autosave("e1", texts[i], [])
+        threads = [threading.Thread(target=run, args=(i,)) for i in range(len(texts))]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(sorted(seqs), list(range(1, len(texts) + 1)), "one slot per version")
+        state, _ = diary.load()
+        cursor = state["entries"]["e1"]["draftCursor"]
+        records, _ = diary.draft_chain("e1").walk(cursor["slot"], cursor["seq"], cursor["prev"])
+        self.assertEqual(sorted(r["body"]["text"] for _, r, _ in records), sorted(texts))
+
+
+class ST03_FailureInjection(unittest.TestCase):
+    """Every row of 08 §6 that a writer can hit, followed by recovery with the same operationId."""
+
+    def _check_recovered(self, drive, manifest, op="op1"):
+        recovered = Diary(drive, manifest, "s1")
+        result = recovered.save("e1", op)
+        self.assertEqual(result.status, "COMMITTED")
+        state, _ = recovered.load()
+        self.assertEqual(recovered.revision_text(state, "e1"), "hello")
+        self.assertEqual(len([b for b in save_bodies(recovered) if b["operationId"] == op]), 1)
+        draft, _ = recovered.current_draft(state, "e1")
+        self.assertIsNone(draft, "consumed draft is not current any more")
+        return result
+
+    def _prepared(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "hello", [])
+        return drive, manifest, diary
+
+    def test_crash_before_register(self):
+        drive, manifest, diary = self._prepared()
+        drive.inject(Fault("create", "before", "crash", match=is_global_slot("REGISTER")))
+        with self.assertRaises(Crash):
+            diary.save("e1", "op1")
+        state, _ = Diary(drive, manifest, "s1").load()
+        self.assertNotIn("op1", state["ops"])
+        self._check_recovered(drive, manifest)
+
+    def test_register_published_response_lost(self):
+        drive, manifest, diary = self._prepared()
+        # REGISTER lands, its response is lost, and the first read-back also times out
+        def register_then_unreadable(fid, name):
+            if name != "commits/slot":
+                return False
+            drive.inject(Fault("read", "before", "timeout", match=lambda f, n: f == fid, times=1))
+            return True
+        drive.inject(Fault("create", "after", "timeout", match=register_then_unreadable, times=1))
+        self.assertEqual(diary.save("e1", "op1").status, "COMMITTED")
+        self._check_recovered(drive, manifest)
+
+    def test_crash_while_uploading_revision(self):
+        drive, manifest, diary = self._prepared()
+        drive.inject(Fault("create", "before", "crash", match=lambda f, n: n == "revision"))
+        with self.assertRaises(Crash):
+            diary.save("e1", "op1")
+        state, _ = Diary(drive, manifest, "s1").load()
+        self.assertEqual(state["ops"]["op1"]["status"], "PREPARING")
+        self.assertIsNone(state["entries"]["e1"]["rev"], "nothing committed yet")
+        self._check_recovered(drive, manifest)
+
+    def test_revision_written_crash_before_publish(self):
+        drive, manifest, diary = self._prepared()
+        drive.inject(Fault("create", "after", "crash", match=lambda f, n: n == "revision"))
+        with self.assertRaises(Crash):
+            diary.save("e1", "op1")
+        self._check_recovered(drive, manifest)
+
+    def test_publish_timeout_without_effect(self):
+        drive, manifest, diary = self._prepared()
+        # skip REGISTER, hit SAVE: second global create
+        calls = {"n": 0}
+
+        def second_global(fid, name):
+            if name != "commits/slot":
+                return False
+            calls["n"] += 1
+            return calls["n"] == 2
+        drive.inject(Fault("create", "before", "timeout", match=second_global, times=1))
+        self.assertEqual(diary.save("e1", "op1").status, "COMMITTED")
+        self._check_recovered(drive, manifest)
+
+    def test_publish_landed_response_lost_then_crash(self):
+        drive, manifest, diary = self._prepared()
+        calls = {"n": 0}
+
+        def second_global(fid, name):
+            if name != "commits/slot":
+                return False
+            calls["n"] += 1
+            return calls["n"] == 2
+        drive.inject(Fault("create", "after", "crash", match=second_global, times=1))
+        with self.assertRaises(Crash):
+            diary.save("e1", "op1")
+        result = self._check_recovered(drive, manifest)
+        self.assertEqual(result.revision_id, "rev_op1", "same revision, no new one")
+
+    def test_unknown_stays_unknown_while_storage_unreadable(self):
+        drive, manifest, diary = self._prepared()
+        def register_then_unreadable(fid, name):
+            if name != "commits/slot":
+                return False
+            drive.inject(Fault("read", "before", "timeout", match=lambda f, n: f == fid, times=50))
+            return True
+        drive.inject(Fault("create", "after", "timeout", match=register_then_unreadable, times=1))
+        with self.assertRaises((UnknownOutcome, Unavailable)):
+            diary.save("e1", "op1")
+        drive.faults.clear()
+        self._check_recovered(drive, manifest)
+
+
+class ST04_SameNewTagFromTwoEntries(unittest.TestCase):
+    def test_one_winner_other_conflict_with_draft_kept(self):
+        drive = FakeDrive()
+        manifest = Diary.init(drive)
+        a = Diary(drive, manifest, "sa")
+        b = Diary(drive, manifest, "sb")
+        a.create_entry("ea")
+        b.create_entry("eb")
+        a.acquire("ea")
+        b.acquire("eb")
+        a.autosave("ea", "walk A", [{"tagId": "tag_a", "name": "Walk", "new": True}])
+        b.autosave("eb", "walk B", [{"tagId": "tag_b", "name": "walk", "new": True}])
+        results = {}
+        barrier = threading.Barrier(2)
+
+        def run(d, e, op):
+            barrier.wait()
+            results[e] = d.save(e, op)
+        ts = [threading.Thread(target=run, args=(a, "ea", "opa")), threading.Thread(target=run, args=(b, "eb", "opb"))]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        statuses = sorted(r.status for r in results.values())
+        self.assertEqual(statuses, ["COMMITTED", "CONFLICT"])
+        loser = "ea" if results["ea"].status == "CONFLICT" else "eb"
+        state, _ = a.load()
+        self.assertEqual(len([k for k in state["tags"] if k == "walk"]), 1)
+        draft, _ = (a if loser == "ea" else b).current_draft(state, loser)
+        self.assertIsNotNone(draft, "loser keeps its draft")
+        self.assertIsNone(state["entries"][loser]["pending"])
+
+
+class ST05_TakeoverBetweenValidateAndPublish(unittest.TestCase):
+    def test_old_writer_cannot_publish_after_fence(self):
+        drive, manifest, old = setup()
+        old.autosave("e1", "old session text", [])
+        new = Diary(drive, manifest, "s2")
+        calls = {"n": 0}
+
+        def before_save_publish(fid, name):
+            if name != "commits/slot":
+                return False
+            calls["n"] += 1
+            return calls["n"] == 2  # REGISTER passed; now SAVE is about to be created
+
+        drive.inject(Fault("create", "before", "hook", match=before_save_publish, hook=lambda: new.acquire("e1")))
+        result = old.save("e1", "op_old")
+        self.assertEqual(result.status, "CONFLICT")
+        state, _ = new.load()
+        self.assertEqual(state["entries"]["e1"]["owner"], "s2")
+        self.assertIsNone(state["entries"]["e1"]["rev"])
+        self.assertEqual(save_bodies(new), [])
+
+
+class ST06_RetryReturnsSameOutcome(unittest.TestCase):
+    def test_retry_after_lost_response_and_after_next_save(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "v1", [])
+        first = diary.save("e1", "op1")
+        diary.autosave("e1", "v2", [])
+        second = diary.save("e1", "op2")
+        retry = Diary(drive, manifest, "s1").save("e1", "op1")
+        self.assertEqual((first.status, retry.status), ("COMMITTED", "COMMITTED"))
+        self.assertEqual(retry.revision_id, first.revision_id)
+        self.assertNotEqual(second.revision_id, first.revision_id)
+        self.assertEqual(len(save_bodies(diary)), 2, "no duplicate")
+        state, _ = diary.load()
+        self.assertEqual(diary.revision_text(state, "e1"), "v2", "current not moved back")
+
+
+class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
+    def _busy_diary(self):
+        drive, manifest, diary = setup(checkpoint_every=5)
+        for i in range(12):
+            diary.autosave("e1", f"text {i}", [])
+            self.assertEqual(diary.save("e1", f"op{i}").status, "COMMITTED")
+        return drive, manifest
+
+    def test_checkpoint_and_genesis_agree(self):
+        drive, manifest = self._busy_diary()
+        via_cp = Diary(drive, manifest, "s1").load()
+        via_genesis = Diary(drive, manifest, "s1", use_checkpoints=False).load()
+        self.assertEqual(via_cp, via_genesis)
+        self.assertTrue(drive.list_names("checkpoint/"), "checkpoints were written")
+
+    def test_bad_checkpoint_is_ignored(self):
+        drive, manifest = self._busy_diary()
+        newest = sorted(drive.list_names("checkpoint/"), key=lambda x: x[1])[-1][0]
+        raw = json.loads(drive.read(newest))
+        raw["state"]["entries"]["e1"]["rev"] = None  # forged, stateSha no longer matches
+        drive.tamper(newest, json.dumps(raw).encode())
+        via_cp = Diary(drive, manifest, "s1").load()
+        via_genesis = Diary(drive, manifest, "s1", use_checkpoints=False).load()
+        self.assertEqual(via_cp, via_genesis)
+
+
+class ST08_LateCleanupKeepsNewDraft(unittest.TestCase):
+    def test_new_draft_survives_stale_cleanup(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "consumed", [])
+        state0, _ = diary.load()
+        old_cursor = state0["entries"]["e1"]["draftCursor"]
+        self.assertEqual(diary.save("e1", "op1").status, "COMMITTED")
+        # process "crashed" before cleanup; user keeps typing in a new draft
+        diary.autosave("e1", "new draft", [])
+        # the stale cleanup from the crashed process runs late with its old knowledge
+        deleted = Diary(drive, manifest, "s1").cleanup_consumed_drafts(
+            "e1", old_cursor["slot"], old_cursor["seq"], old_cursor["prev"])
+        self.assertEqual(deleted, 1)
+        state, _ = diary.load()
+        draft, _ = diary.current_draft(state, "e1")
+        self.assertEqual(draft["body"]["text"], "new draft")
+        self.assertEqual(diary.revision_text(state, "e1"), "consumed")
+
+
+class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
+    def test_external_edit_of_published_slot_is_detected(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "x", [])
+        diary.save("e1", "op1")
+        first_slot = diary.chain.first_slot(manifest)
+        raw = json.loads(drive.read(first_slot))
+        raw["body"]["entryId"] = "forged"
+        drive.tamper(first_slot, json.dumps(raw).encode())
+        with self.assertRaises(CorruptChain):
+            Diary(drive, manifest, "s1", use_checkpoints=False).load()
+
+    def test_external_edit_of_revision_blob_is_detected(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "x", [])
+        diary.save("e1", "op1")
+        state, _ = diary.load()
+        drive.tamper(state["entries"]["e1"]["rev"]["blob"]["id"], b'{"text":"edited outside"}')
+        with self.assertRaises(CorruptChain):
+            diary.revision_text(state, "e1")
+
+    def test_revoked_access_blocks_without_damage(self):
+        drive, manifest, diary = setup()
+        diary.autosave("e1", "before revoke", [])
+        before = drive.file_count()
+        drive.revoked = True
+        with self.assertRaises(Unavailable):
+            diary.save("e1", "op1")
+        self.assertEqual(drive.file_count(), before, "nothing written while revoked")
+        drive.revoked = False
+        self.assertEqual(diary.save("e1", "op1").status, "COMMITTED")
+
+
+@unittest.skip("ST-10 needs FQ-08 destructive retention design (permanent delete); not implemented in the spike yet")
+class ST10_Retention(unittest.TestCase):
+    def test_deleted_bytes_do_not_return(self):
+        pass
+
+
+@unittest.skip("ST-11 measures the real Drive (latency, file counts, quotas, >32 MiB upload); runs in S5 only")
+class ST11_LoadAndMetrics(unittest.TestCase):
+    def test_metrics(self):
+        pass
+
+
+if __name__ == "__main__":
+    unittest.main()
