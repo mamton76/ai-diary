@@ -36,12 +36,12 @@
 
 ## План и исполнители
 
-- [ ] **S1 — Подготовить внешние условия (Product Owner)**
+- [x] **S1 — Подготовить внешние условия (Product Owner)**
   - **Исполнитель:** Product Owner · **Проверяет:** Claude
   - **Поставлен:** `2026-12-05T23:00:00+00:00`
-  - **Закрыт:** —
+  - **Закрыт:** `2026-12-06`
   - **Зависит от:** —
-  - **Результат / evidence:** отдельный тестовый Google-аккаунт (не аккаунт с дневником); OAuth client + refresh token этого аккаунта в GitHub Actions secrets (`DRIVE_SPIKE_CLIENT_ID`, `DRIVE_SPIKE_CLIENT_SECRET`, `DRIVE_SPIKE_REFRESH_TOKEN`) и ID пустой тестовой папки (`DRIVE_SPIKE_ROOT_FOLDER_ID`) в environment `drive-spike`. Секреты в Git, чат и логи не попадают.
+  - **Результат / evidence:** решение PO 2026-12-06: аккаунт Product Owner, но отдельный проект Google Cloud `ai-diary-drive-spike` и scope только `drive.file` — токен видит лишь файлы, созданные spike, дневник ему недоступен. Приложение в режиме Testing: refresh token живёт 7 дней, при истечении PO выпускает новый в OAuth Playground. Секреты `DRIVE_SPIKE_CLIENT_ID`, `DRIVE_SPIKE_CLIENT_SECRET`, `DRIVE_SPIKE_REFRESH_TOKEN` — в environment `drive-spike`; корневую папку `ai-diary-drive-spike` spike создаёт сам. Первый выпущенный токен попал в чат и отозван, в работе — новый. Проверка: smoke run [47581573778](https://github.com/mamton76/ai-diary/actions/runs/47581573778) — токен, папка, generateIds, create 200, повтор с тем же ID 409, прочитан первый писатель.
 
 - [ ] **S2 — Каркас spike, фейковый Drive и сценарии ST без сети**
   - **Исполнитель:** Claude · **Проверяет:** Codex (S7)
