@@ -1,14 +1,14 @@
 # TASK-0002 — Review формата файлов v1 и протокола Save (07 / 08)
 
 **ID:** TASK-0002
-**Status:** ready-for-human
+**Status:** completed
 **Owner / executor:** Claude (review и правки документов); независимое ревью — Codex
 **Created:** 2026-11-15
 **Source:** разговор с Product Owner 2026-11-16 (Белград); пункты 2–3 раздела «Сейчас» в [docs/plan.md](../../../../plan.md)
 **Related tasks:** —
 **External links (optional):** —
 **Presentation:** required. По решению Product Owner (2026-12-05) — две презентации: сейчас, к решению S6, и отдельная к отчёту spike.
-**Presentation preview URL:** https://review-07-file-format.ai-diary-935.pages.dev/TASK-0002/index.html — Cloudflare Pages, превью ветки PR; публикацию разрешил Product Owner 2026-12-05; открытие проверено Claude на деплое `1eb9a86`. Приватный вариант: https://claude.ai/artifact/MvKg7PDbEUJ2HjXv1cJ1dJ
+**Presentation preview URL:** https://ai-diary-935.pages.dev/TASK-0002/index.html — Cloudflare Pages, production из `master`; открытие проверено Claude 2026-12-05. Приватный вариант: https://claude.ai/artifact/MvKg7PDbEUJ2HjXv1cJ1dJ
 **Presentation source:** [presentation/index.html](presentation/index.html)
 
 ## Цель и границы
@@ -104,7 +104,7 @@
   - **Поставлен:** `2026-11-15T23:38:46Z`
   - **Закрыт:** `2026-12-05`
   - **Зависит от:** S5
-  - **Результат / evidence:** Product Owner в чате с Claude 2026-12-05: принять 07/08 как проект для spike — «да»; `operationInput` для CATALOG/LIFECYCLE перенести в spike — «да»; две презентации — сейчас и к отчёту spike. Статусы 07/08 обновлены, [презентация](presentation/index.html) опубликована (https://review-07-file-format.ai-diary-935.pages.dev/TASK-0002/index.html), plan.md обновлён, [result.md](result.md).
+  - **Результат / evidence:** Product Owner в чате с Claude 2026-12-05: принять 07/08 как проект для spike — «да»; `operationInput` для CATALOG/LIFECYCLE перенести в spike — «да»; две презентации — сейчас и к отчёту spike. Статусы 07/08 обновлены, [презентация](presentation/index.html) опубликована (https://ai-diary-935.pages.dev/TASK-0002/index.html), plan.md обновлён, [result.md](result.md).
 
 ## Presentation / human-facing handoff
 
@@ -134,4 +134,4 @@
 
 ## Открытые вопросы
 
-D1, D2 — решены ([07 threads](../../../../baseline/07-file-format-v1-draft.threads/00_index.md)). Ревью Codex получено и отработано (S5, S5a). S6 закрыт 2026-12-05. Дальше: merge PR #13 (решение PO), перенос задачи в completed/, регистрация задачи spike через реестр задач.
+D1, D2 — решены ([07 threads](../../../../baseline/07-file-format-v1-draft.threads/00_index.md)). Ревью Codex получено и отработано (S5, S5a). S6 закрыт 2026-12-05. PR #13 слит Product Owner 2026-12-05 (`1d2c086`), задача перенесена в completed/. Следующая работа — задача spike через реестр задач.

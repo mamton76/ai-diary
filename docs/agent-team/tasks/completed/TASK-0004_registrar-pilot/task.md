@@ -1,7 +1,7 @@
 # TASK-0004 — registrar
 
 **ID:** TASK-0004
-**Status:** draft
+**Status:** completed (pilot)
 **Owner / executor:** not assigned
 **Created:** `2026-12-05T21:47:06+00:00`
 **Request key:** `pilot-20261205-1`
@@ -12,6 +12,8 @@
 **Presentation:** pending triage (required for nontrivial tasks)
 **Presentation source:** —
 **Presentation preview URL:** not deployed
+
+> **Пилотная задача регистратора (TASK-0003), не рабочая задача.** Создана пилотным запуском регистратора 2026-12-05 (run [47573111475](https://github.com/mamton76/ai-diary/actions/runs/47573111475), actor `mamton76`). По правилу [registrar README](../../../registrar/README.md) номера пилотных задач не переиспользуются, пилотные задачи закрываются переносом в `completed/`. Ничего не исполнялось.
 
 ## Цель и границы
 

@@ -19,8 +19,8 @@
 | Concurrent registration / retry | passed (локально и в CI) | `GitRaceTest`: настоящий git, bare-remote, параллельные процессы, исчерпание попыток |
 | Idempotency (все поля заявки) | passed | тесты на расхождение requester / source |
 | Authorization boundaries | implemented, not piloted | allowlist `REGISTRAR_ALLOWED_ACTORS`, environment `task-registrar`; регистрация = draft |
-| Branch protection | checked 2026-12-05 | у master нет protection и rulesets; решение о защите — PO |
-| Manual workflow_dispatch on master | pending pilot after merge | процедура пилота — registrar README |
+| Branch protection | checked 2026-12-05 | PO включил ruleset `protect-master` (запрет удаления и force-push, без обязательного PR); fast-forward push регистратора проходит — подтверждено пилотом |
+| Manual workflow_dispatch on master | пилот, шаг 1 passed 2026-12-05 | run [47573111475](https://github.com/mamton76/ai-diary/actions/runs/47573111475) (actor `mamton76`) → commit `7d1ddab` `register draft TASK-0004`, `Status: draft`; задача закрыта как pilot. Шаги 2–5 процедуры (повтор, конфликт ключа, два запуска подряд, чужой аккаунт) ещё не выполнялись |
 | Actual Claude/Codex handoff | not implemented | вне этапа 1 |
 | Independent review | received 2026-11-22 (Codex), исправлено | ревью на PR #14 |
 | Presentation | pending | `presentation/index.html` |

@@ -9,7 +9,7 @@
 **Родитель:** —  
 **Дочерние треды:** —  
 **Куда переносим решение:** 07-file-format-v1-draft.md §2 / схема (FileRef paths) / пример  
-**Задача:** [TASK-0002](../../../agent-team/tasks/active/TASK-0002_review-file-format-save/task.md)
+**Задача:** [TASK-0002](../../../agent-team/tasks/completed/TASK-0002_review-file-format-save/task.md)
 
 ## Вопрос
 
