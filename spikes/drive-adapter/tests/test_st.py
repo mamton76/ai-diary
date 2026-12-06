@@ -86,12 +86,72 @@ class ST02_ConcurrentAutosaveDraftChain(unittest.TestCase):
         self.assertEqual(sorted(r["body"]["text"] for _, r, _ in records if "marker" not in r["body"]), sorted(texts))
 
 
+class ST02b_AutosaveDuringSave(unittest.TestCase):
+    """Review S7 (b15cae7, P1): an autosave racing a Save in the same session. Snapshots written
+    during the Save are rebased onto the new revision; one on the old base after the Save's SAVED
+    marker is refused with Conflict, never silently appended."""
+
+    def test_autosave_with_old_base_after_save_is_rejected(self):
+        drive, manifest, a = setup(self)
+        a.autosave("e1", "v1", [])
+        b = Diary(drive, manifest, "s1")   # another call in the same session
+        # a has loaded the entry (base: no revision); b commits Save right before a writes its slot
+        drive.inject(Fault("create", "before", "hook", match=lambda f, n: n == "draft:e1/slot",
+                           hook=lambda: self.assertEqual(b.save("e1", "op1").status, "COMMITTED")))
+        with self.assertRaises(Conflict):
+            a.autosave("e1", "typed on the old base", [])
+        state, _ = a.load()
+        self.assertEqual(a.revision_text(state, "e1"), "v1")
+        draft, _ = a.current_draft(state, "e1")
+        self.assertIsNone(draft, "nothing on the old base became current")
+
+    def test_autosave_during_save_is_rebased_not_lost(self):
+        drive, manifest, a = setup(self)
+        a.autosave("e1", "v1", [])
+        b = Diary(drive, manifest, "s1")
+        calls = {"n": 0}
+
+        def before_save_publication(fid, name):
+            if name != "commits/slot":
+                return False
+            calls["n"] += 1
+            return calls["n"] == 2          # REGISTER landed; SAVE is about to be created
+        drive.inject(Fault("create", "before", "hook", match=before_save_publication,
+                           hook=lambda: b.autosave("e1", "v2 typed during save", [])))
+        self.assertEqual(a.save("e1", "op1").status, "COMMITTED")
+        state, _ = a.load()
+        self.assertEqual(a.revision_text(state, "e1"), "v1", "Save commits its frozen input")
+        draft, _ = a.current_draft(state, "e1")
+        self.assertEqual(draft["body"]["text"], "v2 typed during save", "rebased, not dropped")
+        self.assertEqual(a.save("e1", "op2").status, "COMMITTED")
+        state, _ = a.load()
+        self.assertEqual(a.revision_text(state, "e1"), "v2 typed during save")
+        self.assertEqual(state["entries"]["e1"]["prevRev"], "rev_op1")
+
+    def test_missing_saved_marker_is_restored_by_next_writer(self):
+        drive, manifest, a = setup(self)
+        a.autosave("e1", "v1", [])
+        stale = Diary(drive, manifest, "s1")
+        stale.load()                         # holds the pre-Save state in its cache
+        drive.inject(Fault("create", "before", "crash", match=lambda f, n: n == "draft:e1/slot"))
+        with self.assertRaises(Crash):       # process dies after SAVE, before its SAVED marker
+            a.save("e1", "op1")
+        fresh = Diary(drive, manifest, "s1")
+        fresh.autosave("e1", "v2", [])       # writes the missing marker first
+        state, _ = fresh.load()
+        draft, _ = fresh.current_draft(state, "e1")
+        self.assertEqual(draft["body"]["text"], "v2")
+        self.assertEqual(len(save_bodies(fresh)), 1)
+
+
 class ST03_FailureInjection(unittest.TestCase):
     """Every row of 08 §6 that a writer can hit, followed by recovery with the same operationId."""
 
     def _check_recovered(self, drive, manifest, op="op1"):
         recovered = Diary(drive, manifest, "s1")
-        result = recovered.save("e1", op)
+        # the client kept (operationId, fingerprint) before sending; a call without it is only a lookup
+        registered = recovered.load()[0]["ops"].get(op)
+        result = recovered.save("e1", op, fingerprint=registered["fingerprint"] if registered else None)
         self.assertEqual(result.status, "COMMITTED")
         state, _ = recovered.load()
         self.assertEqual(recovered.revision_text(state, "e1"), "hello")
@@ -352,6 +412,50 @@ class ST06b_IdempotencyMismatch(unittest.TestCase):
         self.assertNotIn("op1", state["ops"], "nothing registered")
 
 
+class ST06c_ForeignSessionCannotFailInFlightSave(unittest.TestCase):
+    """Review S7 (b15cae7, P1): only the operation's session or the current owner may resume/fail
+    a PREPARING operation; a call without fingerprint is a lookup and never writes."""
+
+    def _in_flight(self):
+        drive, manifest, s1 = setup(self)
+        s1.autosave("e1", "v1", [])
+        calls = {"n": 0}
+
+        def save_publication(fid, name):
+            if name != "commits/slot":
+                return False
+            calls["n"] += 1
+            return calls["n"] == 2
+        drive.inject(Fault("create", "before", "crash", match=save_publication))
+        with self.assertRaises(Crash):
+            s1.save("e1", "op1")
+        fp = s1.load()[0]["ops"]["op1"]["fingerprint"]
+        return drive, manifest, fp
+
+    def test_other_session_cannot_abort_and_lookup_does_not_write(self):
+        drive, manifest, fp = self._in_flight()
+        other = Diary(drive, manifest, "s2")
+        before = drive.calls["create"]
+        self.assertEqual(other.save("e1", "op1").status, "PREPARING")
+        self.assertEqual(other.save("e1", "op1", fingerprint=fp).status, "CONFLICT")
+        self.assertEqual(drive.calls["create"], before, "neither the lookup nor the refusal wrote anything")
+        state, _ = other.load()
+        self.assertEqual(state["ops"]["op1"]["status"], "PREPARING")
+        resumed = Diary(drive, manifest, "s1").save("e1", "op1", fingerprint=fp)
+        self.assertEqual(resumed.status, "COMMITTED")
+
+    def test_new_owner_may_fail_a_fenced_operation(self):
+        drive, manifest, fp = self._in_flight()
+        owner = Diary(drive, manifest, "s2")
+        owner.acquire("e1")
+        self.assertEqual(owner.save("e1", "op1", fingerprint=fp).status, "CONFLICT")
+        state, _ = owner.load()
+        self.assertEqual(state["ops"]["op1"]["status"], "FAILED", "fenced op released by the current owner")
+        self.assertIsNone(state["entries"]["e1"]["pending"])
+        owner.autosave("e1", "v2", [])
+        self.assertEqual(owner.save("e1", "op2").status, "COMMITTED")
+
+
 class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
     def _busy_diary(self):
         drive, manifest, diary = setup(self, checkpoint_every=5)
@@ -407,6 +511,45 @@ class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
         via_cp = Diary(drive, manifest, "s1").load()
         via_genesis = Diary(drive, manifest, "s1", use_checkpoints=False).load()
         self.assertEqual(via_cp, via_genesis)
+
+
+class ST07b_CheckpointFailureKeepsPrimaryOutcome(unittest.TestCase):
+    """Review S7 (b15cae7, P2): a checkpoint is optional; its failure must not turn a committed
+    publication into an error (a retried acquire would advance the epoch again)."""
+
+    def _save_with(self, *faults):
+        drive, manifest, diary = setup(self, checkpoint_every=3)   # REGISTER is publication 3
+        diary.autosave("e1", "v1", [])
+        for f in faults:
+            drive.inject(f)
+        self.assertEqual(diary.save("e1", "op1").status, "COMMITTED")
+        self.assertEqual(diary.checkpoint_failures, 1)
+        self.assertEqual(len(save_bodies(diary)), 1)
+        with_cp, _ = Diary(drive, manifest, "s1").load()
+        genesis, _ = Diary(drive, manifest, "s1", use_checkpoints=False).load()
+        self.assertEqual(with_cp, genesis)
+        self.assertEqual(Diary(drive, manifest, "s1").revision_text(genesis, "e1"), "v1")
+
+    def test_checkpoint_create_fails_before(self):
+        self._save_with(Fault("create", "before", "timeout", match=lambda f, n: n.startswith("checkpoint/")))
+
+    def test_checkpoint_create_lands_response_lost(self):
+        self._save_with(Fault("create", "after", "timeout", match=lambda f, n: n.startswith("checkpoint/")))
+
+    def test_checkpoint_mark_unresolved(self):
+        armed = {"on": False}
+        self._save_with(
+            Fault("create", "after", "hook", match=lambda f, n: n.startswith("checkpoint/"),
+                  hook=lambda: armed.update(on=True)),
+            Fault("create", "before", "timeout", times=4, match=lambda f, n: armed["on"] and n == "commits/slot"))
+
+    def test_acquire_retry_does_not_advance_epoch(self):
+        drive, manifest, old = setup(self, checkpoint_every=3)
+        new = Diary(drive, manifest, "s2", checkpoint_every=3)
+        drive.inject(Fault("create", "before", "timeout", match=lambda f, n: n.startswith("checkpoint/")))
+        self.assertEqual(new.acquire("e1"), 2)        # LEASE is publication 3: its checkpoint fails
+        self.assertEqual(new.checkpoint_failures, 1)
+        self.assertEqual(new.acquire("e1"), 2, "a retry by the owner keeps the epoch")
 
 
 class ST08_LateCleanupKeepsNewDraft(unittest.TestCase):

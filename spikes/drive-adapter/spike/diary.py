@@ -4,7 +4,9 @@ Global chain: CREATE, LEASE, REGISTER, SAVE, FAIL, CHECKPOINT_MARK.
 Per-entry Draft chain: autosave slots (07 §5.1) and takeover markers. Current Draft = last
 non-stale snapshot from draftCursor. Every acquire writes a marker {marker: LEASE, epoch} into the
 Draft chain; create-once orders it against every autosave, so a slot of an older epoch is valid
-iff it precedes the first slot of a newer epoch (review S7, run 3).
+iff it precedes the first slot of a newer epoch (review S7, run 3). After a committed Save a
+marker {marker: SAVED, rev} follows the same way: snapshots written during the Save (before the
+marker) are rebased onto the new revision; an autosave with the old base after it gets Conflict.
 Every global mutation re-reads the head, validates on it, then appends; a lost
 race (HEAD_ADVANCED) means re-read and validate again, never resend blindly.
 """
@@ -29,7 +31,7 @@ class _Done(Exception):
 
 @dataclass
 class SaveResult:
-    status: str                     # COMMITTED | CONFLICT | NO_DRAFT | IDEMPOTENCY_MISMATCH
+    status: str                     # COMMITTED | CONFLICT | NO_DRAFT | IDEMPOTENCY_MISMATCH | PREPARING (lookup)
     revision_id: str | None = None
     reason: str | None = None
     fingerprint: str | None = None   # the client keeps it with operationId and sends it on retries
@@ -47,7 +49,7 @@ def apply(state: dict, body: dict) -> None:
             "draftManifest": body["draftManifest"],
             # maxEpoch: highest epoch among Draft slots before the cursor (staleness carries over)
             "draftCursor": {"slot": body["draftFirstSlot"], "seq": 1, "prev": None, "maxEpoch": 0},
-            "epoch": 0, "owner": None, "rev": None, "pending": None,
+            "epoch": 0, "owner": None, "rev": None, "prevRev": None, "pending": None,
         }
     elif kind == "LEASE":
         e = entries[body["entryId"]]
@@ -57,10 +59,12 @@ def apply(state: dict, body: dict) -> None:
             "status": "PREPARING", "entryId": body["entryId"], "fingerprint": body["fingerprint"],
             "epoch": body["epoch"], "baseRev": body["baseRev"], "draft": body["draft"],
             "revisionId": body["revisionId"], "revisionBlob": body["revisionBlob"],
+            "session": body.get("session"),
         }
         entries[body["entryId"]]["pending"] = body["operationId"]
     elif kind == "SAVE":
         e = entries[body["entryId"]]
+        e["prevRev"] = (e["rev"] or {}).get("id")
         e["rev"] = {"id": body["revisionId"], "blob": body["revisionBlob"]}
         e["draftCursor"] = body["draftCursorAfter"]
         e["pending"] = None
@@ -88,6 +92,7 @@ class Diary:
         self.checkpoint_every = checkpoint_every
         self.use_checkpoints = use_checkpoints
         self._cache: tuple[dict, Head] | None = None   # verified state + head of this process
+        self.checkpoint_failures = 0   # optional checkpoints that did not complete (primary outcome unaffected)
 
     @staticmethod
     def init(storage: Storage) -> str:
@@ -179,44 +184,77 @@ class Diary:
         return Chain(self.storage, f"draft:{entry_id}")
 
     def _draft_view(self, entry_id: str, entry: dict):
-        """Walk the Draft chain from the cursor. Returns (snapshots, max_epoch, head):
-        non-stale snapshots as (slot, rec, digest, max_epoch_through_it). A slot is stale when an
-        earlier slot (or the cursor) carries a newer epoch: it was written after the takeover marker."""
+        """Walk the Draft chain from the cursor.
+
+        Returns (snapshots, max_epoch, head, saved_revs): non-stale snapshots as
+        (slot, rec, digest, max_epoch_through_it) and the revisions named by SAVED markers seen.
+        A snapshot is stale when
+        - an earlier slot (or the cursor) carries a newer epoch: written after a takeover marker, or
+        - its baseRev is not the current revision, unless it is the previous revision and the SAVED
+          marker of the current revision is still ahead: then it was written during that Save and is
+          rebased onto it (the editor kept the newest text)."""
         cursor = entry["draftCursor"]
         records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
+        cur_rev = (entry["rev"] or {}).get("id")
         running = cursor.get("maxEpoch", 0)
+        saved_revs: list[str] = []
         snapshots = []
         for slot, rec, digest in records:
-            epoch = rec["body"]["epoch"]
-            if epoch < running:
+            body = rec["body"]
+            if body.get("marker") == "SAVED":
+                saved_revs.append(body["rev"])
+                continue
+            if body["epoch"] < running:
                 continue                          # stale: written after a newer epoch's marker
-            running = epoch
-            if "marker" not in rec["body"]:
+            running = body["epoch"]
+            if "marker" in body:
+                continue
+            base_ok = body["baseRev"] == cur_rev or (
+                cur_rev is not None and body["baseRev"] == entry.get("prevRev") and cur_rev not in saved_revs)
+            if base_ok:
                 snapshots.append((slot, rec, digest, running))
-        return snapshots, running, head
+        return snapshots, running, head, saved_revs
 
     def current_draft(self, state: dict, entry_id: str):
         """Last non-stale snapshot from the cursor. Stale slots stay in storage for recovery, never current."""
-        snapshots, _, head = self._draft_view(entry_id, state["entries"][entry_id])
+        snapshots, _, head, _ = self._draft_view(entry_id, state["entries"][entry_id])
         if not snapshots:
             return None, head
         slot, rec, digest, max_epoch = snapshots[-1]
         return {"slot": slot, "seq": rec["sequence"], "sha": digest, "body": rec["body"],
                 "maxEpoch": max_epoch}, head
 
-    def _ensure_marker(self, entry_id: str, entry: dict) -> None:
-        """Write this epoch's takeover marker into the Draft chain unless it is already there.
+    def _ensure_markers(self, entry_id: str, entry: dict) -> None:
+        """Write this epoch's takeover marker and the current revision's SAVED marker into the Draft
+        chain unless they are already ahead of the cursor (a crashed writer leaves them to the next one).
         Conflict if a newer epoch has already marked the chain."""
-        epoch = entry["epoch"]
+        epoch, cur_rev = entry["epoch"], (entry["rev"] or {}).get("id")
         dchain = self.draft_chain(entry_id)
         while True:
-            _, running, head = self._draft_view(entry_id, entry)
+            _, running, head, saved = self._draft_view(entry_id, entry)
             if running > epoch:
                 raise Conflict("taken over")
-            if running == epoch:
+            if running < epoch:
+                body = {"marker": "LEASE", "epoch": epoch}
+            elif cur_rev is not None and cur_rev not in saved:
+                body = {"marker": "SAVED", "epoch": epoch, "rev": cur_rev}
+            else:
                 return
-            if dchain.publish(dchain.prepare(head, {"marker": "LEASE", "epoch": epoch})) == "PUBLISHED":
-                return
+            dchain.publish(dchain.prepare(head, body))   # PUBLISHED or lost to a concurrent slot: re-check
+
+    def _write_saved_marker(self, entry_id: str) -> None:
+        """Best effort right after a committed Save; if it fails, the next autosave/Save writes it."""
+        try:
+            state, _ = self.load()
+            e = state["entries"][entry_id]
+            _, _, head, saved = self._draft_view(entry_id, e)
+            rev = (e["rev"] or {}).get("id")
+            while rev is not None and rev not in saved:
+                dchain = self.draft_chain(entry_id)
+                dchain.publish(dchain.prepare(head, {"marker": "SAVED", "epoch": e["epoch"], "rev": rev}))
+                _, _, head, saved = self._draft_view(entry_id, e)
+        except (Unavailable, UnknownOutcome):
+            pass
 
     # --- global publication with revalidation --------------------------------
     def _publish(self, build) -> tuple[dict, dict]:
@@ -228,7 +266,12 @@ class Diary:
                 apply(state, body)
                 new_head = Head(head.seq + 1, sha(attempt.data), json.loads(attempt.data)["nextSlot"])
                 self._cache = (copy.deepcopy(state), new_head)
-                self._maybe_checkpoint(state, new_head, attempt.slot)
+                try:
+                    self._maybe_checkpoint(state, new_head, attempt.slot)
+                except (Unavailable, UnknownOutcome):
+                    # the primary publication is committed; an unfinished checkpoint is only an
+                    # optimisation (an unmarked file is ignored). Corruption and Crash still propagate.
+                    self.checkpoint_failures += 1
                 return state, body
             # HEAD_ADVANCED: someone else took the slot; re-read and validate again
 
@@ -258,15 +301,31 @@ class Diary:
         self._publish(build)
 
     def acquire(self, entry_id: str) -> int:
-        """Take (or take over) the editing lease; old epochs are fenced by this publication."""
-        def build(state):
-            e = state["entries"][entry_id]
-            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1}
-        state, body = self._publish(build)
+        """Take (or take over) the editing lease; old epochs are fenced by this publication.
+        Idempotent for the current owner: a retry after a lost response does not advance the epoch."""
+        state, _ = self.load()
+        e = state["entries"][entry_id]
+        if e["owner"] == self.session:
+            self._ensure_markers(entry_id, e)
+            return e["epoch"]
+
+        def build(st):
+            cur = st["entries"][entry_id]
+            if cur["owner"] == self.session:
+                raise _Done(cur)                 # our earlier attempt landed
+            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": cur["epoch"] + 1}
+        try:
+            state, _ = self._publish(build)
+        except _Done:
+            state, _ = self.load()
+        e = state["entries"][entry_id]
         # the marker, not the LEASE, is the boundary for old-epoch autosaves (ordered by create-once);
-        # if this process dies here, the next autosave/Save of this epoch writes it
-        self._ensure_marker(entry_id, state["entries"][entry_id])
-        return body["epoch"]
+        # if this fails or the process dies here, the next autosave/Save of this epoch writes it
+        try:
+            self._ensure_markers(entry_id, e)
+        except (Unavailable, UnknownOutcome):
+            pass
+        return e["epoch"]
 
     def autosave(self, entry_id: str, text: str, tags: list[dict]) -> int:
         """Write a full Draft snapshot into the entry's own chain. Returns its slot sequence."""
@@ -276,12 +335,19 @@ class Diary:
             raise Conflict("not the lease owner")
         dchain = self.draft_chain(entry_id)
         body = {"text": text, "tags": tags, "epoch": e["epoch"], "baseRev": (e["rev"] or {}).get("id")}
-        self._ensure_marker(entry_id, e)
+        self._ensure_markers(entry_id, e)
         while True:
-            _, running, head = self._draft_view(entry_id, e)
+            fresh = self.load()[0]["entries"][entry_id]   # warm: usually one 404 read
+            _, running, head, saved = self._draft_view(entry_id, fresh)
             if running > e["epoch"]:
                 # a newer epoch's marker is ahead: this snapshot would be stale, so report, don't write
                 raise Conflict("taken over")
+            cur = (fresh["rev"] or {}).get("id")
+            if cur != body["baseRev"] and (cur in saved or fresh["prevRev"] != body["baseRev"]):
+                # a Save committed on top of our base and its SAVED marker is ahead: a snapshot on the
+                # old base would land after it and be stale, so report instead (review S7, b15cae7).
+                # Before the marker it is still a snapshot "written during the Save" and is rebased.
+                raise Conflict("saved meanwhile: reload the current revision")
             attempt = dchain.prepare(head, body)
             if dchain.publish(attempt) == "PUBLISHED":
                 return head.seq + 1
@@ -290,17 +356,25 @@ class Diary:
     def save(self, entry_id: str, op_id: str, fingerprint: str | None = None) -> SaveResult:
         """Retry contract (08 §4): the client keeps (operationId, fingerprint) and resends both.
         Same ID + same fingerprint -> the original outcome; same ID + other fingerprint ->
-        IDEMPOTENCY_MISMATCH. A call without fingerprint is a status lookup of an existing ID."""
+        IDEMPOTENCY_MISMATCH. A call without fingerprint for an existing ID is a pure status lookup:
+        it never writes. Only the operation's own session or the current lease owner may resume
+        (or fail) a PREPARING operation; anyone else is refused without any publication."""
         state, _ = self.load()
         op = state["ops"].get(op_id)
-        if op is not None and fingerprint is not None and fingerprint != op["fingerprint"]:
-            return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=op["fingerprint"])
+        if op is not None:
+            if op["entryId"] != entry_id or (fingerprint is not None and fingerprint != op["fingerprint"]):
+                return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=op["fingerprint"])
+            if fingerprint is None and op["status"] == "PREPARING":
+                return SaveResult("PREPARING", op["revisionId"], fingerprint=op["fingerprint"])
+            if op["status"] == "PREPARING" and self.session not in (
+                    op.get("session"), state["entries"][entry_id]["owner"]):
+                return SaveResult("CONFLICT", reason="not allowed to resume this operation")
         if op is None:
             e = state["entries"][entry_id]
             if e["owner"] != self.session:
                 return SaveResult("CONFLICT", reason="not the lease owner")
             try:
-                self._ensure_marker(entry_id, e)
+                self._ensure_markers(entry_id, e)
             except Conflict as exc:
                 return SaveResult("CONFLICT", reason=str(exc))
             draft, _ = self.current_draft(state, entry_id)
@@ -324,7 +398,7 @@ class Diary:
                     raise Conflict("base changed or another save pending")
                 return {"kind": "REGISTER", "operationId": op_id, "entryId": entry_id, "fingerprint": fingerprint,
                         "epoch": e["epoch"], "baseRev": base, "draft": draft_ref,
-                        "revisionId": f"rev_{op_id}", "revisionBlob": blob_id}
+                        "revisionId": f"rev_{op_id}", "revisionBlob": blob_id, "session": self.session}
             try:
                 state, _ = self._publish(build_register)
             except _Done:
@@ -381,6 +455,7 @@ class Diary:
         except Conflict as exc:
             self._fail(entry_id, op_id, str(exc))
             return SaveResult("CONFLICT", reason=str(exc))
+        self._write_saved_marker(entry_id)
         return SaveResult("COMMITTED", op["revisionId"], fingerprint=op["fingerprint"])
 
     def _create_blob(self, blob_id: str, blob: bytes, retries: int = 3) -> None:

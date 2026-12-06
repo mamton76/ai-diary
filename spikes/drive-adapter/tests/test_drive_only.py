@@ -211,7 +211,9 @@ class ST03_RealProcessTermination(unittest.TestCase):
                                   timeout=300)
             self.assertEqual(proc.returncode, 137, f"{point}: child was not terminated: {proc.stdout[-200:]}")
             recovered = Diary(storage, manifest, "s1")
-            result = recovered.save(entry, op)
+            # the client kept (operationId, fingerprint); without it the call is only a status lookup
+            registered = recovered.load()[0]["ops"].get(op)
+            result = recovered.save(entry, op, fingerprint=registered["fingerprint"] if registered else None)
             self.assertEqual(result.status, "COMMITTED", point)
             state, _ = recovered.load()
             self.assertEqual(recovered.revision_text(state, entry), f"text {n}")
