@@ -3,7 +3,7 @@
 **Status:** draft — не подписан Product Owner; S7 (независимое ревью) не закрыт
 **Date:** 2026-12-06
 **External links:** [PR #17](https://github.com/mamton76/ai-diary/pull/17)
-**Presentation:** required — [`presentation/index.html`](presentation/index.html) (черновик; в публичный список `publishing/public-previews.json` не добавлен — публикация только с согласия PO)
+**Presentation:** required — [`presentation/index.html`](presentation/index.html) (черновик; в публичный список `publishing/public-previews.json` не добавлен — публикация только с согласия PO). Приватный вариант для PO: https://claude.ai/artifact/8wU6ofgbVfZ2yiVqVniBCi
 **Подробные выводы и цифры:** [`evidence/findings.md`](evidence/findings.md); отчёты прогонов — `evidence/run-*.md`
 
 ## Что сделано
