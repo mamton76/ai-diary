@@ -278,6 +278,18 @@ Soft delete сохраняет metadata/tombstone и исторические re
 | Calendar projection | Derived mapping/checkpoint, повторяемая доставка committed Current |
 | Query/index/cache | Derived, при удалении восстанавливаются; первый MVP может обходиться без них |
 
+### 8.1. Входы операций (operationInput)
+
+**[П, TASK-0005/S6]** Вход операции фиксируется один раз до публикации и не меняется под тем же operationId (08 §4). Три вида с общими `schema: operation-input`, `operationId`, `kind`:
+
+| Вид | kind | Чем согласуется | Что публикует |
+|---|---|---|---|
+| Содержимое Entry | SAVE, APPLY, RESTORE, AI_INITIAL_NORMALIZATION, AI_EXISTING_TAGS, DISCARD_DRAFT | lease записи (`mutationEpoch`), `baseRevisionId`, замороженный Draft | Revision или NO_CHANGE (§11) |
+| Каталог тегов | TAG_CREATE, TAG_RENAME, TAG_SET_ALIASES, TAG_SET_STYLE, TAG_DELETE, TAG_RESTORE, TAG_MERGE | `baseCatalogVersion` + повторная проверка уникальности имён и aliases на актуальной голове цепочки (§6); lease записи не нужен | новый snapshot каталога и audit, без content Revision записей |
+| Lifecycle записи | ARCHIVE, UNARCHIVE, TRASH, RESTORE_FROM_TRASH | `baseStateId`, ожидаемый `expectedLifecycle`, `mutationEpoch`; нет незавершённой операции над записью | новый Entry state и audit, без content Revision |
+
+Для каталога `normalizationVersion` фиксирует версию правил сравнения имён (case-fold, пробелы), чтобы повтор не дал другой результат из-за смены правил. TAG_MERGE требует `mergeIntoTagId`, остальные виды — `null`. RESTORE_FROM_TRASH всегда даёт ACTIVE (FQ-08/SQ-01). Permanent delete сюда не входит: открытая часть FQ-08. Примеры: `examples/file-format-v1/records/operation-input-catalog-merge.json`, `operation-input-lifecycle-trash.json`.
+
 Не создавать пользовательский факт только в operational DB. Job queue execution bookkeeping может жить отдельно, но вход/результат/решение пользователя и committed provenance должны восстанавливаться из storage.
 
 Глобальный publication journal не должен случайно хранить удалённые media bytes или полные копии transient Draft навсегда. Политики permanent delete/retention старых object snapshots и audit требуют отдельной FQ-08 проработки до реализации destructive commands.
@@ -301,7 +313,7 @@ Soft delete сохраняет metadata/tombstone и исторические re
 
 **Статус по ревью PR #13:** зелёная проверка `tools/format-check` подтверждает только внутреннюю согласованность схемы, примера и цепочки; безопасность изменения реальных данных доказывают только приёмочные тесты spike ST-01…ST-11 (08 §11). До их прохождения и подписи Product Owner документ остаётся проектом [П].
 
-Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput пока описан только для команд над Entry; входы CATALOG и LIFECYCLE по решению Product Owner (2026-12-05) описываются в рамках spike.
+Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput описан для трёх групп команд (§8.1): над содержимым Entry, над каталогом тегов и lifecycle записи.
 
 Перед первым настоящим storage v1: закрыть пользовательские вопросы, проверить Drive publication primitive, дописать domain validators, провести failure injection и migration dry run на копии. Существующий storage не мигрируется этим коммитом.
 

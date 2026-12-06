@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TASK-0005 — spike Drive-адаптера: итоги и решения</title>
+<style>
+:root{
+  --bg:#f7f6f2;--surface:#fff;--ink:#1d1d1b;--muted:#5f5e58;--line:#dedbd2;
+  --accent:#2f5d8a;--accent-soft:#e3ecf5;--ok:#2e7d4f;--ok-soft:#e2f2e8;
+  --plan:#9a6a12;--plan-soft:#f8eed8;--warn:#a33b2b;--warn-soft:#f7e3df;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#17181a;--surface:#212326;--ink:#ecebe6;--muted:#a5a39b;--line:#383a3e;
+  --accent:#8db6e0;--accent-soft:#25344a;--ok:#7fcf9c;--ok-soft:#1f3529;
+  --plan:#e2b867;--plan-soft:#3a3020;--warn:#f0907f;--warn-soft:#41261f;}}
+:root[data-theme="dark"]{
+  --bg:#17181a;--surface:#212326;--ink:#ecebe6;--muted:#a5a39b;--line:#383a3e;
+  --accent:#8db6e0;--accent-soft:#25344a;--ok:#7fcf9c;--ok-soft:#1f3529;
+  --plan:#e2b867;--plan-soft:#3a3020;--warn:#f0907f;--warn-soft:#41261f;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:960px;margin:0 auto;padding:0 16px}
+header{padding-top:28px}
+h1{font-size:1.6rem;margin:.2em 0}
+h2{font-size:1.25rem;margin:0 0 .6em}
+h3{font-size:1rem;margin:0 0 .3em}
+p{margin:.4em 0 .8em}
+.sub{color:var(--muted)}
+.badge{display:inline-block;font-size:.78rem;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav .tabs{max-width:960px;margin:0 auto;padding:8px 16px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}
+nav button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;border-radius:999px;font:inherit;font-size:.9rem;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+section{display:none;padding:22px 0 8px}
+section.on{display:block}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.ok{background:var(--ok-soft);border-color:transparent}
+.plan{background:var(--plan-soft);border-color:transparent}
+.warn{background:var(--warn-soft);border-color:transparent}
+.tag{font-size:.75rem;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.ok .tag{color:var(--ok)}.plan .tag{color:var(--plan)}.warn .tag{color:var(--warn)}
+ul{margin:.3em 0 .6em;padding-left:1.2em}
+code{font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--accent-soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+pre{font:.82rem/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;margin:0}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.switch{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-bottom:12px}
+.switch button{border:0;background:var(--surface);color:var(--ink);padding:6px 14px;font:inherit;cursor:pointer}
+.switch button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.states{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.states button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 10px;font:inherit;font-size:.9rem;cursor:pointer}
+.states button.next{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.states button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.side{background:var(--warn-soft)}
+.steps{list-style:none;padding:0;margin:0}
+.steps li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.steps li:last-child{border-bottom:0}
+.box{flex:0 0 22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.done .box{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.steps small{color:var(--muted);display:block}
+.legend{font-size:.85rem;color:var(--muted)}
+footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
+.theme{float:right;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer}
+.tree span{padding:1px 4px}
+.tree span.sel{background:var(--accent-soft);border-radius:4px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em}
+</style>
+<style>
+.theme{float:right;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:.85rem;cursor:pointer}
+.big{font-size:1.9rem;font-weight:700;line-height:1.1}
+.num td:nth-child(n+2){white-space:nowrap}
+.dec{display:flex;gap:10px;align-items:flex-start}
+.dec b.id{flex:0 0 auto;background:var(--accent-soft);color:var(--accent);border-radius:8px;padding:2px 8px;font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <button class="theme" id="theme" type="button">Тема</button>
+  <span class="badge">TASK-0005</span><span class="badge">PR #17</span><span class="badge">черновик к S8, не подписан</span>
+  <h1>Spike Drive-адаптера: можно ли безопасно сохранять дневник в Google Drive</h1>
+  <p class="sub">Что проверили на настоящем Drive, какие цифры получились, что поменялось в протоколе Save — и какие решения нужны от вас.</p>
+</header>
+<nav aria-label="Разделы"><div class="tabs" role="tablist" id="tabs"></div></nav>
+<main>
+
+<section id="result" data-title="Итог">
+  <div class="grid">
+    <div class="card ok"><span class="tag">Подтверждено</span><div class="big">46 / 46</div><p>сценариев прошли на тестовом Drive в последнем полном прогоне (run 6). ST-10 не выполнялся — ждёт дизайна безвозвратного удаления.</p></div>
+    <div class="card ok"><span class="tag">Главное</span><p>Файл с заранее выделенным ID Drive создаёт <b>ровно один раз</b>: 8 писателей × 1000 раундов — ни одного дубля. На этом держится весь протокол Save.</p></div>
+    <div class="card plan"><span class="tag">Цена</span><p>Save занимает <b>3–7 с</b> (p50) в зависимости от сети, до ~9 с в худших случаях. На это время редактор только для чтения.</p></div>
+  </div>
+  <div class="card">
+    <h3>Что это значит</h3>
+    <p>Протокол из 07/08 работает на настоящем Drive, но ревью нашло в реализации 13 проблем (10 серьёзных) — все исправлены и покрыты тестами. Эти уточнения нужно внести в 07/08 (решение D5). После вашей подписи 07/08 становятся утверждёнными, и только тогда backend может менять реальный дневник.</p>
+  </div>
+  <div class="card warn"><span class="tag">Ещё не сделано</span><p>Итоговое независимое ревью S7. Этот отчёт — черновик к нему.</p></div>
+</section>
+
+<section id="how" data-title="Как проверяли">
+  <div class="card">
+    <p>Отдельный тестовый Drive (свой проект Google Cloud, доступ только к своим файлам — scope <code>drive.file</code>), только синтетические данные. Каждый сценарий — автоматический тест с логом. Те же тесты идут на фейковом Drive с внедрёнными сбоями в CI.</p>
+  </div>
+  <div class="card scroll">
+    <table>
+      <tr><th>ID</th><th>Что проверяем</th><th>Итог</th></tr>
+      <tr><td>ST-01</td><td>Много писателей в один слот общей цепочки</td><td>ровно один победитель; 1000 раундов без дублей</td></tr>
+      <tr><td>ST-02</td><td>Параллельные автосейвы; автосейв во время Save</td><td>текст не теряется; правка во время Save переносится на новую ревизию</td></tr>
+      <tr><td>ST-03</td><td>Обрывы до/во время/после записи, настоящее убийство процесса</td><td>неполного файла не бывает; восстановление тем же operationId, ровно один Save</td></tr>
+      <tr><td>ST-04</td><td>Один и тот же новый тег из двух записей</td><td>один победитель, у второго Conflict, черновик сохранён</td></tr>
+      <tr><td>ST-05</td><td>Перехват записи другой сессией</td><td>старая сессия не может дописать; её автосейв получает Conflict</td></tr>
+      <tr><td>ST-06</td><td>Повтор Save после потери ответа; чужая сессия с тем же ID</td><td>тот же результат, дубля нет; чужая сессия не может сорвать Save</td></tr>
+      <tr><td>ST-07</td><td>Холодный старт от checkpoint и от начала; поддельный checkpoint</td><td>состояния совпадают; подделка и битый checkpoint игнорируются</td></tr>
+      <tr><td>ST-08</td><td>Поздняя очистка после сбоя</td><td>новый черновик не удаляется</td></tr>
+      <tr><td>ST-09</td><td>Внешняя правка файлов, удалённый слот, неверный токен</td><td>обнаруживается, запись блокируется без порчи</td></tr>
+      <tr><td>ST-10</td><td>Безвозвратное удаление</td><td><b>не выполнялся</b> — решение D1</td></tr>
+      <tr><td>ST-11</td><td>Задержки, число файлов, файл 40 MiB</td><td>цифры — во вкладке «Цифры»; 40 MiB докачивается после обрыва, sha256 совпадает</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Ревью</h3>
+    <p>Ревью кода прошло 6 раундов; в пяти были замечания — всего 13, из них 10 серьёзных (P1), в основном гонки (например: автосейв старой сессии терялся молча; чужая сессия могла сорвать идущий Save). Каждая исправлена, на каждую — тест, который падал на старом коде. Последнее автоматическое ревью замечаний не нашло.</p>
+  </div>
+</section>
+
+<section id="numbers" data-title="Цифры">
+  <div class="card scroll num">
+    <h3>Задержки (p50 / p95)</h3>
+    <table>
+      <tr><th></th><th>Быстрая сеть (run 3)</th><th>Медленная сеть (run 6)</th></tr>
+      <tr><td>Save</td><td>3,1 / 3,5 с</td><td>7,3 / 8,7 с</td></tr>
+      <tr><td>Автосейв</td><td>0,9 / 1,0 с</td><td>3,2 / 3,3 с</td></tr>
+      <tr><td>Холодный старт от checkpoint</td><td>3,3 с</td><td>7,0 с</td></tr>
+      <tr><td>Холодный старт с самого начала (63 публикации)</td><td>12,8 с</td><td>25,8 с</td></tr>
+    </table>
+    <p class="sub">Сеть от прогона к прогону менялась в 2 раза при одном и том же коде. После run 6 автосейв и Save ещё ускорены (меньше чтений) — на Drive пока не измерено.</p>
+  </div>
+  <div class="card">
+    <h3>Сколько файлов в Drive</h3>
+    <ul>
+      <li>автосейв — 1 файл;</li>
+      <li>Save — 4 файла (регистрация, ревизия, публикация, маркер);</li>
+      <li>начать редактирование записи — 2 файла.</li>
+    </ul>
+    <p>Пример (допущение, не замер): 30 записей в месяц, по 10 автосейвов и одному Save — около <b>480 файлов в месяц</b>; использованные черновики удаляются очисткой. Ограничений Drive API за ~8600 созданий в одном прогоне не встретилось.</p>
+  </div>
+</section>
+
+<section id="changes" data-title="Что меняется в 07/08">
+  <div class="card"><p>Это уточнения протокола, найденные spike и ревью. Их нужно перенести в 07/08 — решение D5.</p></div>
+  <ol class="steps">
+    <li><div><b>Кеш состояния обязателен</b><small>Без него Save занимал 15,6 с: каждый раз читалась вся история. С кешем читается только «хвост».</small></div></li>
+    <li><div><b>Маркеры в цепочке черновика</b><small>При перехвате записи и после Save в цепочку черновика пишется маркер. Всё, что набрано до маркера, сохраняется; после — получает явный Conflict, а не пропадает молча.</small></div></li>
+    <li><div><b>Повтор Save — только с «отпечатком» операции</b><small>Клиент хранит ID операции и её отпечаток. Тот же ID с другим содержимым — отказ. Без отпечатка — только узнать статус. Продолжить Save может только своя сессия или текущий владелец.</small></div></li>
+    <li><div><b>Checkpoint — только с отметкой в цепочке</b><small>Снимок состояния принимается, только если цепочка подтверждает его hash. Сбой при создании снимка не превращает успешную команду в ошибку.</small></div></li>
+    <li><div><b>Проверка при холодном старте</b><small>Число файлов цепочки сверяется с её головой: удалённый средний файл — остановка, а не «история короче».</small></div></li>
+  </ol>
+</section>
+
+<section id="limits" data-title="Ограничения">
+  <div class="card warn"><span class="tag">Spike этого не закрывает</span>
+    <ul>
+      <li>Удаление <b>последнего</b> файла цепочки неотличимо от «ещё не записан».</li>
+      <li>Внешняя правка старых файлов не видна работающему процессу до холодной проверки.</li>
+      <li>Цепочка защищает от порчи (целостность), но не доказывает автора (подписей нет).</li>
+      <li>Код spike — упрощённый Python; production-адаптер должен пройти те же тесты заново.</li>
+      <li>Безвозвратное удаление (ST-10) не проверено.</li>
+    </ul>
+    <p>Предложение: считать это требованиями к production-адаптеру (решение D4).</p>
+  </div>
+</section>
+
+<section id="decide" data-title="Решить вам">
+  <div class="card"><p>Что нужно от вас в S8. Рядом — предложение Claude; финальный выбор за вами.</p></div>
+  <div class="card dec"><b class="id">D1</b><div><b>ST-10 (безвозвратное удаление) отложить до FQ-08?</b><br><span class="sub">Предложение: отложить; удалять что-либо безвозвратно запрещено до дизайна FQ-08.</span></div></div>
+  <div class="card dec"><b class="id">D2</b><div><b>Приемлема ли задержка Save 3–9 с</b> (редактор на это время только для чтения) и автосейва 1–3 с?<br><span class="sub">Предложение: приемлемо для MVP; перемерить на Drive после ускорения.</span></div></div>
+  <div class="card dec"><b class="id">D3</b><div><b>Как часто делать checkpoint?</b><br><span class="sub">Предложение: каждые 50–100 публикаций вместо 1000 (при 1000 холодный старт — до 3–5 минут).</span></div></div>
+  <div class="card dec"><b class="id">D4</b><div><b>Ограничения из прошлой вкладки — требования к production-адаптеру?</b><br><span class="sub">Предложение: да (периодическая холодная сверка, проверка при старте).</span></div></div>
+  <div class="card dec"><b class="id">D5</b><div><b>Внести изменения протокола в 07/08?</b><br><span class="sub">Предложение: да, с пометкой «подтверждено spike».</span></div></div>
+  <div class="card dec"><b class="id">D6</b><div><b>Подтверждать каждый прогон с секретами в GitHub?</b><br><span class="sub">Сейчас прогон стартует сам после изменения запроса. Предложение: включить обязательное подтверждение (required reviewer) на environment <code>drive-spike</code>.</span></div></div>
+  <div class="card dec"><b class="id">D7</b><div><b>Подписать отчёт</b> — 07/08 из «проекта» в «утверждено» с изменениями D5.<br><span class="sub">После итогового ревью S7 и решений D1–D6.</span></div></div>
+</section>
+
+</main>
+<footer><p class="sub">Источник: <code>docs/agent-team/tasks/active/TASK-0005_drive-adapter-spike/</code> — result.md, evidence/findings.md, evidence/run-*.md. Только синтетические данные.</p></footer>
+<script>
+(function(){
+  var secs=[].slice.call(document.querySelectorAll('main section'));
+  var tabs=document.getElementById('tabs');
+  function show(id){
+    secs.forEach(function(s){s.classList.toggle('on',s.id===id)});
+    [].forEach.call(tabs.children,function(b){b.setAttribute('aria-selected',b.dataset.id===id)});
+    try{history.replaceState(null,'','#'+id)}catch(e){}
+  }
+  secs.forEach(function(s){
+    var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.dataset.id=s.id;b.textContent=s.dataset.title;
+    b.onclick=function(){show(s.id)};tabs.appendChild(b);
+  });
+  var start=(location.hash||'').slice(1);
+  show(document.getElementById(start)&&start?start:'result');
+  var root=document.documentElement;
+  document.getElementById('theme').onclick=function(){
+    var dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme=dark?'light':'dark';
+  };
+})();
+</script>
+</body>
+</html>
