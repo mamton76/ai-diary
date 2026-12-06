@@ -42,7 +42,15 @@ def main():
     started = time.time()
     result = runner.run(suite)
     from tests.test_drive_only import REPORT
+    import os
+    request = {}
+    try:
+        request = json.load(open("RUN_REQUEST.json"))
+    except (OSError, ValueError):
+        pass
     lines = [f"# ST report — storage={support.MODE}, run={support.RUN_ID}", "",
+             f"Code SHA: `{os.environ.get('GITHUB_SHA', 'local')}`; workflow run: "
+             f"`{os.environ.get('GITHUB_RUN_ID', '-')}`; run request: `{json.dumps(request, ensure_ascii=False)}`", "",
              f"Started {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(started))}, "
              f"{round(time.time() - started)} s, ST-01 rounds={support.st01_rounds()} writers={support.st01_writers()}", "",
              "| Test | Result | s | Detail |", "|---|---|---|---|"]

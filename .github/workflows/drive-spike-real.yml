@@ -1,8 +1,11 @@
 name: TASK-0005 Drive spike (real test Drive)
 
 # Runs ST scenarios on the test Drive (separate GCP project, scope drive.file, synthetic data).
-# Trigger: change spikes/drive-adapter/RUN_REQUEST.json on a TASK-0005 branch (an explicit run request),
-# or manual dispatch once this file is on master. Code changes alone never hit the real Drive.
+# Boundary (review S7): code changes alone never reach the real Drive. A run starts only when
+# spikes/drive-adapter/RUN_REQUEST.json changes on a TASK-0005 branch, or by manual dispatch once
+# this file is on master. The run request names who authorized it; the report records the exact SHA.
+# Recommended (PO decision): required reviewer on environment `drive-spike`, so every run waits
+# for the Product Owner's approval of that SHA in GitHub before secrets are released.
 on:
   workflow_dispatch:
   push:

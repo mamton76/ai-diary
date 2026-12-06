@@ -29,6 +29,7 @@ class SaveResult:
     status: str                     # COMMITTED | CONFLICT | NO_DRAFT | IDEMPOTENCY_MISMATCH
     revision_id: str | None = None
     reason: str | None = None
+    fingerprint: str | None = None   # the client keeps it with operationId and sends it on retries
 
 
 def empty_state() -> dict:
@@ -43,9 +44,11 @@ def apply(state: dict, body: dict) -> None:
             "draftManifest": body["draftManifest"],
             "draftCursor": {"slot": body["draftFirstSlot"], "seq": 1, "prev": None},
             "epoch": 0, "owner": None, "rev": None, "pending": None,
+            "fences": {},   # epoch -> last Draft slot seq that epoch may own (set when it is taken over)
         }
     elif kind == "LEASE":
         e = entries[body["entryId"]]
+        e["fences"][str(e["epoch"])] = body["draftSeqAtLease"]
         e["epoch"], e["owner"] = body["epoch"], body["owner"]
     elif kind == "REGISTER":
         ops[body["operationId"]] = {
@@ -104,16 +107,32 @@ class Diary:
         return state, head
 
     def _cold_load(self) -> tuple[dict, Head]:
+        loaded = None
         if self.use_checkpoints:
             for cp in self._checkpoints():
                 loaded = self._load_from(cp)
                 if loaded is not None:
-                    return loaded
-        state = empty_state()
-        records, head = self.chain.walk(self.chain.first_slot(self.manifest_id))
-        for _, rec, _ in records:
-            apply(state, rec["body"])
-        return state, head
+                    break
+        if loaded is None:
+            state = empty_state()
+            records, head = self.chain.walk(self.chain.first_slot(self.manifest_id))
+            for _, rec, _ in records:
+                apply(state, rec["body"])
+            loaded = (state, head)
+        self._check_not_truncated(loaded[1])
+        return loaded
+
+    def _check_not_truncated(self, head: Head) -> None:
+        """Fail closed if published slots exist beyond the reachable head.
+
+        A slot that reads as 404 looks like the empty tail, but on Drive 404 also means
+        'deleted' or 'no access'. Every create of a slot is a publication, so the number of
+        slot files must not exceed the head sequence; more files means the chain was cut.
+        A deleted *last* slot cannot be told apart from one never written (known limitation).
+        """
+        published = len(self.storage.list_names("commits/slot"))
+        if published > head.seq:
+            raise CorruptChain(f"chain truncated: {published} slot files, head reaches only {head.seq}")
 
     def _checkpoints(self) -> list[str]:
         names = self.storage.list_names("checkpoint/")
@@ -137,6 +156,12 @@ class Diary:
             return None
         state = copy.deepcopy(cp["state"])
         records, head = self.chain.walk(cp["nextSlot"], ref["seq"] + 1, ref["sha"])
+        # stateSha is self-declared; trust comes only from a CHECKPOINT_MARK in the hash-linked
+        # chain that names this exact checkpoint file and its bytes
+        marked = any(rec["body"]["kind"] == "CHECKPOINT_MARK" and rec["body"]["checkpointId"] == checkpoint_id
+                     and rec["body"]["checkpointSha"] == sha(raw) for _, rec, _ in records)
+        if not marked:
+            return None
         for _, rec, _ in records:
             apply(state, rec["body"])
         return state, head
@@ -144,12 +169,24 @@ class Diary:
     def draft_chain(self, entry_id: str) -> Chain:
         return Chain(self.storage, f"draft:{entry_id}")
 
+    @staticmethod
+    def slot_is_fenced(entry: dict, rec: dict) -> bool:
+        """A Draft slot written under an epoch after that epoch was taken over is stale."""
+        epoch = rec["body"]["epoch"]
+        if epoch == entry["epoch"]:
+            return False
+        limit = entry["fences"].get(str(epoch))
+        return limit is None or rec["sequence"] > limit
+
     def current_draft(self, state: dict, entry_id: str):
-        cursor = state["entries"][entry_id]["draftCursor"]
+        """Last non-stale slot from the cursor. Stale slots stay in storage for recovery, never current."""
+        e = state["entries"][entry_id]
+        cursor = e["draftCursor"]
         records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
-        if not records:
+        valid = [r for r in records if not self.slot_is_fenced(e, r[1])]
+        if not valid:
             return None, head
-        slot, rec, digest = records[-1]
+        slot, rec, digest = valid[-1]
         return {"slot": slot, "seq": rec["sequence"], "sha": digest, "body": rec["body"]}, head
 
     # --- global publication with revalidation --------------------------------
@@ -176,6 +213,8 @@ class Diary:
         })
         cp_id = self.storage.generate_ids(1)[0]
         self.storage.create(cp_id, f"checkpoint/{head.seq:08d}", data)
+        self._publish(lambda st: {"kind": "CHECKPOINT_MARK", "checkpointId": cp_id,
+                                  "checkpointSha": sha(data), "seq": head.seq})
 
     # --- commands --------------------------------------------------------------
     def create_entry(self, entry_id: str) -> None:
@@ -193,7 +232,11 @@ class Diary:
         """Take (or take over) the editing lease; old epochs are fenced by this publication."""
         def build(state):
             e = state["entries"][entry_id]
-            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1}
+            c = e["draftCursor"]
+            _, dhead = self.draft_chain(entry_id).walk(c["slot"], c["seq"], c["prev"])
+            # slots of the old epoch up to this seq were written before the takeover and stay valid
+            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1,
+                    "draftSeqAtLease": dhead.seq}
         _, body = self._publish(build)
         return body["epoch"]
 
@@ -213,9 +256,14 @@ class Diary:
                 return head.seq + 1
             # lost the slot to a concurrent autosave: retry into the next one, text kept
 
-    def save(self, entry_id: str, op_id: str) -> SaveResult:
+    def save(self, entry_id: str, op_id: str, fingerprint: str | None = None) -> SaveResult:
+        """Retry contract (08 §4): the client keeps (operationId, fingerprint) and resends both.
+        Same ID + same fingerprint -> the original outcome; same ID + other fingerprint ->
+        IDEMPOTENCY_MISMATCH. A call without fingerprint is a status lookup of an existing ID."""
         state, _ = self.load()
         op = state["ops"].get(op_id)
+        if op is not None and fingerprint is not None and fingerprint != op["fingerprint"]:
+            return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=op["fingerprint"])
         if op is None:
             e = state["entries"][entry_id]
             if e["owner"] != self.session:
@@ -224,7 +272,10 @@ class Diary:
             if draft is None:
                 return SaveResult("NO_DRAFT")
             base = (e["rev"] or {}).get("id")
-            fingerprint = sha(encode({"entryId": entry_id, "baseRev": base, "draft": draft["sha"], "epoch": e["epoch"]}))
+            computed = sha(encode({"entryId": entry_id, "baseRev": base, "draft": draft["sha"], "epoch": e["epoch"]}))
+            if fingerprint is not None and fingerprint != computed:
+                return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=computed)
+            fingerprint = computed
             blob_id = self.storage.generate_ids(1)[0]
             draft_ref = {"slot": draft["slot"], "seq": draft["seq"], "sha": draft["sha"]}
 
@@ -249,7 +300,7 @@ class Diary:
         if op["entryId"] != entry_id:
             return SaveResult("IDEMPOTENCY_MISMATCH")
         if op["status"] == "COMMITTED":
-            return SaveResult("COMMITTED", op["revisionId"])
+            return SaveResult("COMMITTED", op["revisionId"], fingerprint=op["fingerprint"])
         if op["status"] == "FAILED":
             return SaveResult("CONFLICT", reason=op.get("reason"))
 
@@ -286,12 +337,12 @@ class Diary:
             self._publish(build_save)
         except _Done as done:
             if done.op["status"] == "COMMITTED":
-                return SaveResult("COMMITTED", done.op["revisionId"])
+                return SaveResult("COMMITTED", done.op["revisionId"], fingerprint=done.op["fingerprint"])
             return SaveResult("CONFLICT", reason=done.op.get("reason"))
         except Conflict as exc:
             self._fail(entry_id, op_id, str(exc))
             return SaveResult("CONFLICT", reason=str(exc))
-        return SaveResult("COMMITTED", op["revisionId"])
+        return SaveResult("COMMITTED", op["revisionId"], fingerprint=op["fingerprint"])
 
     def _create_blob(self, blob_id: str, blob: bytes, retries: int = 3) -> None:
         """Same bytes into the same pre-generated ID: a retry can never produce a second blob."""

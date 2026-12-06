@@ -6,6 +6,7 @@ Results go to tests.support.REPORT and are printed by run_st.py.
 """
 import json
 import os
+import sys
 import time
 import unittest
 import urllib.error
@@ -94,42 +95,128 @@ class ST11_LoadAndMetrics(unittest.TestCase):
             "counters": dict(c.counters),
         }
 
-    def test_upload_over_32_mib_directly_to_drive(self):
-        """Resumable upload straight to Drive, bypassing Cloud Run's 32 MiB request limit."""
-        from spike.drive import UPLOAD
+    def test_upload_over_32_mib_resumed_after_interruption(self):
+        """Resumable upload straight to Drive (bypassing Cloud Run's 32 MiB limit), interrupted
+        after two chunks, resumed from the offset Drive reports, then downloaded and hash-checked."""
+        import hashlib
+        from spike.drive import API, UPLOAD
         storage = make_storage(self.id())
         c = client()
-        size = 40 * 1024 * 1024
+        size, chunk = 40 * 1024 * 1024, 8 * 1024 * 1024
+        data = os.urandom(size)
         meta = json.dumps({"name": "large-synthetic.bin", "parents": [storage.inner.folder_id]}).encode()
-        c.call("GET", "https://www.googleapis.com/drive/v3/about?fields=user")  # make sure the token is fresh
+        c.call("GET", f"{API}/about?fields=user")  # fresh token
         req = urllib.request.Request(f"{UPLOAD}?uploadType=resumable", data=meta, method="POST", headers={
             "Authorization": f"Bearer {c._token}", "Content-Type": "application/json; charset=UTF-8",
             "X-Upload-Content-Length": str(size)})
         with urllib.request.urlopen(req, timeout=60) as r:
             session = r.headers["Location"]
-        chunk = 8 * 1024 * 1024
-        data = os.urandom(size)
-        t = time.monotonic()
-        offset, status = 0, None
-        while offset < size:
-            part = data[offset:offset + chunk]
-            end = offset + len(part) - 1
-            req = urllib.request.Request(session, data=part, method="PUT", headers={
-                "Content-Range": f"bytes {offset}-{end}/{size}"})
+
+        def put(start, end, total_header=None):
+            body = data[start:end + 1] if total_header is None else b""
+            rng = f"bytes {start}-{end}/{size}" if total_header is None else total_header
+            req = urllib.request.Request(session, data=body, method="PUT", headers={"Content-Range": rng})
             try:
                 with urllib.request.urlopen(req, timeout=300) as r:
-                    status = r.status
-                    body = json.loads(r.read() or b"{}")
+                    return r.status, r.headers, json.loads(r.read() or b"{}")
             except urllib.error.HTTPError as err:
-                status = err.code
-                body = {}
-                if err.code != 308:
-                    raise
-            offset = end + 1
+                return err.code, err.headers, {}
+        t = time.monotonic()
+        for off in (0, chunk):                       # two chunks, then the client "goes away"
+            status, _, _ = put(off, off + chunk - 1)
+            self.assertEqual(status, 308)
+        status, headers, _ = put(0, 0, total_header=f"bytes */{size}")   # ask Drive where to resume
+        self.assertEqual(status, 308)
+        resume_at = int(headers["Range"].split("-")[1]) + 1
+        self.assertEqual(resume_at, 2 * chunk)
+        off, body = resume_at, {}
+        while off < size:
+            end = min(size, off + chunk) - 1
+            status, _, body = put(off, end)
+            self.assertIn(status, (200, 201, 308))
+            off = end + 1
         elapsed = time.monotonic() - t
-        self.assertIn(status, (200, 201))
-        file_id = body.get("id")
-        REPORT["upload_40mib"] = {"seconds": round(elapsed, 1), "chunk_mib": 8, "status": status}
-        if file_id:
-            storage.delete(file_id)
+        file_id = body["id"]
+        resp = c.call("GET", f"{API}/files/{file_id}?alt=media")
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(len(resp.body), size)
+        self.assertEqual(hashlib.sha256(resp.body).hexdigest(), hashlib.sha256(data).hexdigest())
+        REPORT["upload_40mib"] = {"seconds_incl_interruption": round(elapsed, 1), "chunk_mib": 8,
+                                  "resumed_at_mib": resume_at // (1024 * 1024),
+                                  "downloaded_size_and_sha256_match": True}
+        storage.delete(file_id)
 
+
+@unittest.skipUnless(MODE == "drive", "real test Drive only")
+class ST03_RealProcessTermination(unittest.TestCase):
+    """Real SIGKILL / os._exit instead of injected exceptions (review S7, point 3)."""
+
+    def _env(self, **extra):
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.getcwd()
+        env.update(extra)
+        return env
+
+    def test_killed_multipart_create_never_leaves_a_partial_slot(self):
+        import signal
+        import subprocess
+        from spike.children import body_bytes
+        storage = make_storage(self.id())
+        c = client()
+        c.call("GET", "https://www.googleapis.com/drive/v3/about?fields=user")
+        size = 4 * 1024 * 1024
+        outcomes = {}
+        for label, kill_at, hold in (("10%", 0.1, "0"), ("50%", 0.5, "0"), ("90%", 0.9, "0"),
+                                     ("all sent, before response", None, "15")):
+            fid = storage.generate_ids(1)[0]
+            proc = subprocess.Popen([sys.executable, "-m", "spike.children", "upload", storage.inner.folder_id,
+                                     fid, str(size)], stdout=subprocess.PIPE, text=True,
+                                    env=self._env(SPIKE_ACCESS_TOKEN=c._token, SPIKE_HOLD_BEFORE_RESPONSE=hold))
+            for line in proc.stdout:
+                if kill_at is not None and line.startswith("SENT"):
+                    sent, total = map(int, line.split()[1:3])
+                    if sent >= kill_at * total:
+                        break
+                if kill_at is None and line.startswith("ALL_SENT"):
+                    time.sleep(1)
+                    break
+            proc.send_signal(signal.SIGKILL)
+            proc.wait()
+            expected = body_bytes(fid, size)
+            seen = set()
+            for _ in range(10):                      # watch the slot for ~20 s after the kill
+                got = storage.read(fid)
+                seen.add("absent" if got is None else ("complete" if got == expected else "PARTIAL"))
+                time.sleep(2)
+            self.assertNotIn("PARTIAL", seen, f"{label}: a partial slot became visible")
+            again = storage.create(fid, "kill-probe", expected)   # retry the same bytes into the same ID
+            self.assertIn(again, ("CREATED", "EXISTS"))
+            self.assertEqual(storage.read(fid), expected)
+            outcomes[label] = {"after_kill": sorted(seen), "retry": again}
+        REPORT["st03_killed_upload"] = outcomes
+
+    def test_terminated_save_recovers_once(self):
+        import subprocess
+        storage = make_storage(self.id())
+        manifest = Diary.init(storage)
+        diary = Diary(storage, manifest, "s1")
+        outcomes = {}
+        for n, point in enumerate(("after-register", "after-revision", "after-save-publish")):
+            entry, op = f"e{n}", f"op{n}"
+            diary.create_entry(entry)
+            diary.acquire(entry)
+            diary.autosave(entry, f"text {n}", [])
+            proc = subprocess.run([sys.executable, "-m", "spike.children", "save", storage.inner.folder_id,
+                                   manifest, entry, op, point], env=self._env(), capture_output=True, text=True,
+                                  timeout=300)
+            self.assertEqual(proc.returncode, 137, f"{point}: child was not terminated: {proc.stdout[-200:]}")
+            recovered = Diary(storage, manifest, "s1")
+            result = recovered.save(entry, op)
+            self.assertEqual(result.status, "COMMITTED", point)
+            state, _ = recovered.load()
+            self.assertEqual(recovered.revision_text(state, entry), f"text {n}")
+            records, _ = recovered.chain.walk(recovered.chain.first_slot(manifest))
+            saves = [r for _, r, _ in records if r["body"]["kind"] == "SAVE" and r["body"]["operationId"] == op]
+            self.assertEqual(len(saves), 1, point)
+            outcomes[point] = "terminated (exit 137), recovered with the same operationId, one SAVE"
+        REPORT["st03_terminated_save"] = outcomes

@@ -9,12 +9,18 @@ Python, только стандартная библиотека: в сесси�
 | `spike/storage.py` | примитив хранилища: create-once по заранее выделенному ID, чтение, «исход неизвестен» |
 | `spike/fake_drive.py` | Drive в памяти с внедрением сбоев (тайм-аут до/после эффекта, падение процесса, отзыв доступа, внешняя правка) |
 | `spike/chain.py` | цепочка create-once слотов: sequence, hash предыдущей записи, ID следующего слота |
-| `spike/diary.py` | минимум протокола: CREATE, LEASE, REGISTER, SAVE, FAIL, цепочка автосейва записи, checkpoint |
-| `tests/test_st_fake.py` | ST-01…ST-09 на фейковом Drive; ST-10 и ST-11 помечены как пропущенные с причиной |
-| `smoke.py` | проверка доступа к тестовому Drive |
+| `spike/diary.py` | минимум протокола: CREATE, LEASE, REGISTER, SAVE, FAIL, цепочка автосейва записи, checkpoint с отметкой в цепочке, ограждение устаревших слотов Draft, контракт повтора по fingerprint, проверка обрыва цепочки при холодном старте |
+| `spike/faulty.py` | внедрение сбоев вокруг любого хранилища (фейк или Drive) |
+| `spike/drive.py` | Google Drive v3: create по заранее выделенному ID, 409 → EXISTS, 404 → нет файла |
+| `spike/children.py` | дочерние процессы для настоящего завершения: SIGKILL посреди загрузки, `os._exit` посреди Save |
+| `tests/test_st.py` | ST-01…ST-09 на фейке или тестовом Drive (`SPIKE_STORAGE=drive`); ST-10 пропущен (FQ-08) |
+| `tests/test_drive_only.py` | только на Drive: неверный токен, чтение сразу после создания, SIGKILL посреди загрузки, завершение процесса посреди Save, ST-11, 40 MiB с прерыванием и проверкой hash |
+| `run_st.py` | прогон и отчёт с SHA кода и параметрами запроса |
+| `RUN_REQUEST.json` | запрос прогона на тестовом Drive: его изменение — единственный автоматический запуск с секретами |
+| `smoke.py` | проверка доступа к тестовому Drive (запускается вручную; отдельный workflow удалён по ревью) |
 
 Запуск без сети:
 
-    cd spikes/drive-adapter && python3 -m unittest discover -s tests -t . -v
+    cd spikes/drive-adapter && python3 run_st.py
 
 **Что доказывают тесты на фейке:** логику протокола при внедрённых сбоях. **Чего не доказывают:** что Google Drive ведёт себя как фейк. Те же сценарии на тестовом Drive — шаг S5.

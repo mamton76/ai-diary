@@ -7,7 +7,7 @@ import json
 import threading
 import unittest
 
-from spike.chain import Chain, CorruptChain, Head, UnknownOutcome, sha
+from spike.chain import Chain, CorruptChain, Head, UnknownOutcome, encode, sha
 from spike.diary import Diary
 from spike.faulty import Fault
 from spike.storage import Crash, Unavailable
@@ -240,6 +240,43 @@ class ST05_TakeoverBetweenValidateAndPublish(unittest.TestCase):
         self.assertEqual(save_bodies(new), [])
 
 
+class ST05b_StaleAutosaveAfterTakeover(unittest.TestCase):
+    """Review finding: autosave checked ownership only before writing its slot."""
+
+    def test_old_session_slot_written_after_takeover_is_never_current(self):
+        drive, manifest, old = setup(self)
+        old.autosave("e1", "written before takeover", [])
+        new = Diary(drive, manifest, "s2")
+        draft_slot = lambda fid, n: n == "draft:e1/slot"  # noqa: E731
+        # the old session passed its ownership check; the takeover lands right before its slot write
+        drive.inject(Fault("create", "before", "hook", match=draft_slot, hook=lambda: new.acquire("e1")))
+        old.autosave("e1", "stale text from old session", [])
+        state, _ = new.load()
+        draft, _ = new.current_draft(state, "e1")
+        self.assertEqual(draft["body"]["text"], "written before takeover")
+        result = new.save("e1", "op_new")
+        self.assertEqual(result.status, "COMMITTED")
+        state, _ = new.load()
+        self.assertEqual(new.revision_text(state, "e1"), "written before takeover")
+        self.assertEqual(old.save("e1", "op_old").status, "CONFLICT")
+
+    def test_stale_slot_stays_stale_after_a_later_takeover(self):
+        drive, manifest, a = setup(self)
+        b = Diary(drive, manifest, "s2")
+        a.autosave("e1", "a1", [])
+        drive.inject(Fault("create", "before", "hook", match=lambda f, n: n == "draft:e1/slot",
+                           hook=lambda: b.acquire("e1")))
+        a.autosave("e1", "a-stale", [])
+        # b saves the pre-takeover draft; the stale slot now sits right at the new cursor
+        self.assertEqual(b.save("e1", "opb").status, "COMMITTED")
+        state, _ = b.load()
+        self.assertEqual(b.revision_text(state, "e1"), "a1", "b saved the pre-takeover draft, not the stale one")
+        a.acquire("e1")  # a takes the entry back later
+        state, _ = a.load()
+        draft, _ = a.current_draft(state, "e1")
+        self.assertIsNone(draft, "the stale slot must not come back as the current draft")
+
+
 class ST06_RetryReturnsSameOutcome(unittest.TestCase):
     def test_retry_after_lost_response_and_after_next_save(self):
         drive, manifest, diary = setup(self)
@@ -256,6 +293,29 @@ class ST06_RetryReturnsSameOutcome(unittest.TestCase):
         self.assertEqual(diary.revision_text(state, "e1"), "v2", "current not moved back")
 
 
+class ST06b_IdempotencyMismatch(unittest.TestCase):
+    def test_same_operation_id_with_other_input_is_rejected(self):
+        drive, manifest, diary = setup(self)
+        diary.autosave("e1", "v1", [])
+        first = diary.save("e1", "op1")
+        self.assertEqual(first.status, "COMMITTED")
+        diary.autosave("e1", "v2", [])
+        other = sha(b"some other frozen input")
+        self.assertEqual(diary.save("e1", "op1", fingerprint=other).status, "IDEMPOTENCY_MISMATCH")
+        second = diary.save("e1", "op2")
+        retry = Diary(drive, manifest, "s1").save("e1", "op1", fingerprint=first.fingerprint)
+        self.assertEqual((retry.status, retry.revision_id), ("COMMITTED", first.revision_id))
+        self.assertNotEqual(second.revision_id, first.revision_id)
+
+    def test_new_operation_with_stale_frozen_input_is_rejected(self):
+        drive, manifest, diary = setup(self)
+        diary.autosave("e1", "v1", [])
+        self.assertEqual(diary.save("e1", "op1", fingerprint=sha(b"frozen elsewhere")).status,
+                         "IDEMPOTENCY_MISMATCH")
+        state, _ = diary.load()
+        self.assertNotIn("op1", state["ops"], "nothing registered")
+
+
 class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
     def _busy_diary(self):
         drive, manifest, diary = setup(self, checkpoint_every=5)
@@ -270,6 +330,37 @@ class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
         via_genesis = Diary(drive, manifest, "s1", use_checkpoints=False).load()
         self.assertEqual(via_cp, via_genesis)
         self.assertTrue(drive.list_names("checkpoint/"), "checkpoints were written")
+
+    def test_self_consistent_forged_checkpoint_is_ignored(self):
+        """Review finding: stateSha is self-declared. A forger can recompute it."""
+        drive, manifest = self._busy_diary()
+        newest = sorted(drive.list_names("checkpoint/"), key=lambda x: x[1])[-1][0]
+        raw = json.loads(drive.read(newest))
+        raw["state"]["ops"]["op0"]["status"] = "FAILED"   # nothing later in the chain rewrites op0
+        raw["stateSha"] = sha(encode(raw["state"]))
+        drive.tamper(newest, encode(raw))
+        via_cp = Diary(drive, manifest, "s1").load()
+        via_genesis = Diary(drive, manifest, "s1", use_checkpoints=False).load()
+        self.assertEqual(via_cp, via_genesis)
+        self.assertEqual(via_cp[0]["ops"]["op0"]["status"], "COMMITTED")
+
+    def test_checkpoint_without_mark_is_ignored(self):
+        """Crash between writing the checkpoint file and publishing its mark."""
+        drive, manifest, diary = setup(self, checkpoint_every=5)
+        drive.inject(Fault("create", "after", "crash", match=lambda f, n: n.startswith("checkpoint/")))
+        with self.assertRaises(Crash):
+            for i in range(6):
+                diary.autosave("e1", f"t{i}", [])
+                diary.save("e1", f"op{i}")
+        drive.faults.clear()
+        cp_id = drive.list_names("checkpoint/")[0][0]
+        # make the unmarked file wrong but self-consistent: only the missing mark can reject it
+        raw = json.loads(drive.read(cp_id))
+        raw["state"]["ops"]["op0"]["status"] = "FAILED"
+        raw["stateSha"] = sha(encode(raw["state"]))
+        drive.tamper(cp_id, encode(raw))
+        self.assertEqual(Diary(drive, manifest, "s1").load(),
+                         Diary(drive, manifest, "s1", use_checkpoints=False).load())
 
     def test_bad_checkpoint_is_ignored(self):
         drive, manifest = self._busy_diary()
@@ -310,6 +401,16 @@ class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
         raw = json.loads(drive.read(first_slot))
         raw["body"]["entryId"] = "forged"
         drive.tamper(first_slot, json.dumps(raw).encode())
+        with self.assertRaises(CorruptChain):
+            Diary(drive, manifest, "s1", use_checkpoints=False).load()
+
+    def test_deleted_middle_slot_fails_closed(self):
+        """Review finding: 404 also means deleted / no access; a cut chain must not look shorter."""
+        drive, manifest, diary = setup(self)
+        diary.autosave("e1", "x", [])
+        diary.save("e1", "op1")
+        records, _ = diary.chain.walk(diary.chain.first_slot(manifest))
+        drive.delete(records[1][0])
         with self.assertRaises(CorruptChain):
             Diary(drive, manifest, "s1", use_checkpoints=False).load()
 
