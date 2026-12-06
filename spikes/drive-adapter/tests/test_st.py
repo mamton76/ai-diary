@@ -105,6 +105,28 @@ class ST02b_AutosaveDuringSave(unittest.TestCase):
         draft, _ = a.current_draft(state, "e1")
         self.assertIsNone(draft, "nothing on the old base became current")
 
+    def test_save_between_state_read_and_draft_walk_is_not_lost(self):
+        """Review S7 (cb2394d, P1): Save + SAVED land after autosave read the global state but
+        before it walked the Draft chain; the autosave must not succeed on the overtaken base."""
+        drive, manifest, a = setup(self)
+        a.autosave("e1", "v1", [])
+        b = Diary(drive, manifest, "s1")
+        inner_load, seen = a.load, {"n": 0}
+
+        def load_then_concurrent_save():
+            result = inner_load()
+            seen["n"] += 1
+            if seen["n"] == 2:               # the autosave loop's state read; the Draft walk is next
+                self.assertEqual(b.save("e1", "op1").status, "COMMITTED")
+            return result
+        a.load = load_then_concurrent_save
+        with self.assertRaises(Conflict, msg="told, not silently written after the SAVED marker"):
+            a.autosave("e1", "v2 on the old base", [])
+        a.load = inner_load
+        state, _ = a.load()
+        self.assertEqual(a.revision_text(state, "e1"), "v1")
+        self.assertIsNone(a.current_draft(state, "e1")[0])
+
     def test_autosave_during_save_is_rebased_not_lost(self):
         drive, manifest, a = setup(self)
         a.autosave("e1", "v1", [])

@@ -339,6 +339,11 @@ class Diary:
         while True:
             fresh = self.load()[0]["entries"][entry_id]   # warm: usually one 404 read
             _, running, head, saved = self._draft_view(entry_id, fresh)
+            # every SAVED marker seen in the walk was written after its SAVE committed, so a second
+            # read of the global state sees that revision; if it moved, the view is inconsistent:
+            # check again instead of writing on a base the walk already overtook (review S7, cb2394d)
+            if self.load()[0]["entries"][entry_id]["rev"] != fresh["rev"]:
+                continue
             if running > e["epoch"]:
                 # a newer epoch's marker is ahead: this snapshot would be stale, so report, don't write
                 raise Conflict("taken over")
