@@ -1,8 +1,10 @@
 """Run the ST scenarios and print a report (no secrets in output).
 
     SPIKE_STORAGE=fake|drive python3 run_st.py [report.md]
+    SPIKE_ONLY=ST05b,ST06b,ST09   run only these scenario classes (prefix of the class name + "_")
 """
 import json
+import os
 import sys
 import time
 import unittest
@@ -36,13 +38,24 @@ class Collect(unittest.TextTestResult):
         super().addSkip(test, reason); self._row(test, "SKIP", reason)
 
 
+def _flatten(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _flatten(item)
+        else:
+            yield item
+
+
 def main():
     suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".")
+    only = [x.strip() for x in os.environ.get("SPIKE_ONLY", "").split(",") if x.strip()]
+    if only:
+        suite = unittest.TestSuite(t for t in _flatten(suite)
+                                   if any(type(t).__name__.startswith(f"{p}_") for p in only))
     runner = unittest.TextTestRunner(resultclass=Collect, verbosity=1)
     started = time.time()
     result = runner.run(suite)
     from tests.test_drive_only import REPORT
-    import os
     request = {}
     try:
         request = json.load(open("RUN_REQUEST.json"))
@@ -52,7 +65,8 @@ def main():
              f"Code SHA: `{os.environ.get('GITHUB_SHA', 'local')}`; workflow run: "
              f"`{os.environ.get('GITHUB_RUN_ID', '-')}`; run request: `{json.dumps(request, ensure_ascii=False)}`", "",
              f"Started {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(started))}, "
-             f"{round(time.time() - started)} s, ST-01 rounds={support.st01_rounds()} writers={support.st01_writers()}", "",
+             f"{round(time.time() - started)} s, ST-01 rounds={support.st01_rounds()} writers={support.st01_writers()}, "
+             f"only={','.join(only) or 'all'}", "",
              "| Test | Result | s | Detail |", "|---|---|---|---|"]
     for name, status, dur, detail in sorted(result.rows):
         lines.append(f"| {name} | {status} | {dur} | {detail[0][:160].replace('|', '/')} |")

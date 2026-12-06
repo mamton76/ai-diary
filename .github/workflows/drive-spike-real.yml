@@ -37,6 +37,7 @@ jobs:
           export SPIKE_ST01_ROUNDS=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st01_rounds'])")
           export SPIKE_ST01_WRITERS=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st01_writers'])")
           export SPIKE_ST11_SAVES=$(python3 -c "import json;print(json.load(open('RUN_REQUEST.json'))['st11_saves'])")
+          export SPIKE_ONLY=$(python3 -c "import json;print(','.join(json.load(open('RUN_REQUEST.json')).get('only', [])))")
           python3 run_st.py report.md
       - name: Keep report
         if: always()
