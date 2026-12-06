@@ -50,8 +50,13 @@ def main():
     suite = unittest.defaultTestLoader.discover("tests", top_level_dir=".")
     only = [x.strip() for x in os.environ.get("SPIKE_ONLY", "").split(",") if x.strip()]
     if only:
-        suite = unittest.TestSuite(t for t in _flatten(suite)
-                                   if any(type(t).__name__.startswith(f"{p}_") for p in only))
+        tests = list(_flatten(suite))
+        # every selector must match: a typo must not turn into a green run without the requested checks
+        unknown = [p for p in only if not any(type(t).__name__.startswith(f"{p}_") for t in tests)]
+        if unknown:
+            print(f"SPIKE_ONLY: no scenario matches {unknown}", file=sys.stderr)
+            sys.exit(2)
+        suite = unittest.TestSuite(t for t in tests if any(type(t).__name__.startswith(f"{p}_") for p in only))
     runner = unittest.TextTestRunner(resultclass=Collect, verbosity=1)
     started = time.time()
     result = runner.run(suite)
