@@ -1,7 +1,7 @@
 # TASK-0006 — FQ-08: согласование настроек хранения резервных копий
 
 **ID:** TASK-0006
-**Status:** planning
+**Status:** reviewing
 **Owner / executor:** Product Owner (решения), ChatGPT (planner); независимый reviewer ещё не назначен
 **Created:** `2026-12-06T11:27:52+00:00`
 **Request key:** `fq08-backup-retention-20261206`
@@ -21,41 +21,41 @@
 
 ## Канонический контекст
 
-- [Активное обсуждение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — начато 2026-12-06; ожидается первый выбор Product Owner.
+- [Принятое решение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — согласовано Product Owner 2026-12-06.
 - [Живой план, §1 и §2](../../../../plan.md).
 - [Functional Spec, FQ-08](../../../../baseline/AI-Diary-Functional-Spec-v0.1.md#14-открытые-системные-вопросы) и [канонический тред](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/00_thread.md), включая SQ-03, SQ-04 и SQ-05.
 - [AQ-OPS-003: восстановление по команде](../../../../baseline/04-open-questions.threads/38_AQ-OPS-003_backup-restore-test/00_thread.md).
 - [Save/recovery design](../../../../baseline/08-save-recovery-design.md), [inventory](../../../../baseline/02-requirements-inventory.md), [product baseline](../../../../baseline/03-product-baseline.md).
-- Уже согласованные Trash/Restore, permanent delete, запрет удаления external originals и cleanup orphaned partial uploads не переоткрывать. Вопрос о сроках независимых резервных копий остаётся открытым.
+- Уже согласованные Trash/Restore, permanent delete, запрет удаления external originals и cleanup orphaned partial uploads не переоткрывать. Независимые копии провайдера не регулируются политикой AI Diary.
 
 ## План и исполнители
 
-- [ ] **S1 — Исследовать действующие требования и границы типов резервных копий**
+- [x] **S1 — Исследовать действующие требования и границы типов резервных копий**
   - **Исполнитель:** planner (после отдельно разрешённого запуска)
   - **Проверяет:** Product Owner
   - **Результат:** краткий перечень типов backup/provider copies, различий retention / частота / восстановление, вариантов и ограничений.
-- [ ] **S2 — Согласовать параметры, defaults и поведение после permanent delete**
+- [x] **S2 — Согласовать параметры, defaults и поведение после permanent delete**
   - **Исполнитель:** Product Owner совместно с planner
   - **Результат:** явные решения по каждому параметру, отдельно отмеченные технические остатки.
-- [ ] **S3 — Перенести принятые решения в canonical FQ-08 thread и связанные source-документы**
+- [x] **S3 — Перенести принятые решения в canonical FQ-08 thread и связанные source-документы**
   - **Исполнитель:** planner
   - **Проверяет:** независимый reviewer
-  - **Результат:** проверяемый documentation-only PR, result.md со сводкой и ссылками; обновлённый план.
+  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. Независимое review ожидается.
 - [ ] **S4 — Приёмка Product Owner**
   - **Результат:** согласованный итог; merge только по отдельному разрешению.
 
 ## Acceptance criteria
 
-- [ ] Согласованы срок хранения backup, параметры настройки и значения по умолчанию; отдельно записано решение или открытый вопрос по частоте создания backup.
-- [ ] Определено, как retention относится к backup, содержащим удалённый контент, без обещания немедленного удаления независимых копий, если оно технически не доказано.
-- [ ] Принятые решения отражены в каноническом FQ-08 discussion thread, соответствующих source-документах и плане; не закрыты заодно иные оставшиеся части FQ-08.
+- [x] Согласованы срок хранения backup, параметры настройки и значения по умолчанию; отдельно записано решение или открытый вопрос по частоте создания backup.
+- [x] Определено, как retention относится к backup, содержащим удалённый контент, без обещания немедленного удаления независимых копий, если оно технически не доказано.
+- [x] Принятые решения отражены в каноническом FQ-08 discussion thread, соответствующих source-документах и плане; не закрыты заодно иные оставшиеся части FQ-08.
 - [ ] Documentation Impact проверен; независимый review подтверждает согласованность с существующими решениями; result.md содержит итоги и нерешённые вопросы.
-- [ ] Нет изменений runtime, реальных данных или запусков implementation.
+- [x] Нет изменений runtime, реальных данных или запусков implementation.
 
 ## Documentation Impact
 
 **Документы для проверки:** Functional Spec и FQ-08 thread/index, baseline inventory и product baseline, Screens Spec (настройки при наличии), 07/08 (последствия для формата/Save/recovery), architecture и docs/plan.md. AQ-OPS-003 учитывать как действующее решение, не переоткрывать без согласования.
-**Изменения:** пока только описание задачи; решения и source-документы обновляются после обсуждения.
+**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan и result.md. Независимый review ещё не проводился.
 
 ## Безопасность / запрещённые действия
 
@@ -63,7 +63,4 @@
 
 ## Открытые вопросы
 
-- Какой срок хранения backup и какие параметры пользователь может настраивать (например, 30/90 дней — лишь варианты)?
-- Какая частота создания backup, если требуется определить её отдельно?
-- Какие категории копий подпадают под retention и как объясняется истечение срока после permanent delete?
-- Какие технические аспекты cleanup/recovery остаются для отдельной задачи?
+Продуктовые решения по scope задачи согласованы. Технические параметры реализации (формат backup, порядок публикации/валидации, expiry, точный physical cleanup и безопасный restore) не утверждены и не выполнялись. Ожидается независимое review документации и приёмка Product Owner.
