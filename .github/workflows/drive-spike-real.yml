@@ -4,8 +4,8 @@ name: TASK-0005 Drive spike (real test Drive)
 # Boundary (review S7): code changes alone never reach the real Drive. A run starts only when
 # spikes/drive-adapter/RUN_REQUEST.json changes on a TASK-0005 branch, or by manual dispatch once
 # this file is on master. The run request names who authorized it; the report records the exact SHA.
-# Recommended (PO decision): required reviewer on environment `drive-spike`, so every run waits
-# for the Product Owner's approval of that SHA in GitHub before secrets are released.
+# PO decision D6 (2026-12-06): no per-run approval in GitHub; the run request records who
+# authorized the run.
 on:
   workflow_dispatch:
   push:
