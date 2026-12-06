@@ -92,7 +92,7 @@
   - **Поставлен:** `2026-12-05T23:00:00+00:00`
   - **Закрыт:** —
   - **Зависит от:** S7
-  - **Результат / evidence:** —
+  - **Результат / evidence:** черновик 2026-12-06: [`result.md`](result.md) (отчёт, решения D1–D7 для PO), [`presentation/index.html`](presentation/index.html) (в публичный список не добавлена — с согласия PO). Ждёт итогового ревью S7 и решений PO.
 
 ## Presentation / human-facing handoff
 
