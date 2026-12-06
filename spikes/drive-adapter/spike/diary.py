@@ -1,7 +1,10 @@
 """Minimal diary protocol over the chains: just enough of 07/08 to run ST scenarios.
 
 Global chain: CREATE, LEASE, REGISTER, SAVE, FAIL, CHECKPOINT_MARK.
-Per-entry Draft chain: autosave slots (07 §5.1). Current Draft = last slot from draftCursor.
+Per-entry Draft chain: autosave slots (07 §5.1) and takeover markers. Current Draft = last
+non-stale snapshot from draftCursor. Every acquire writes a marker {marker: LEASE, epoch} into the
+Draft chain; create-once orders it against every autosave, so a slot of an older epoch is valid
+iff it precedes the first slot of a newer epoch (review S7, run 3).
 Every global mutation re-reads the head, validates on it, then appends; a lost
 race (HEAD_ADVANCED) means re-read and validate again, never resend blindly.
 """
@@ -42,13 +45,12 @@ def apply(state: dict, body: dict) -> None:
     if kind == "CREATE":
         entries[body["entryId"]] = {
             "draftManifest": body["draftManifest"],
-            "draftCursor": {"slot": body["draftFirstSlot"], "seq": 1, "prev": None},
+            # maxEpoch: highest epoch among Draft slots before the cursor (staleness carries over)
+            "draftCursor": {"slot": body["draftFirstSlot"], "seq": 1, "prev": None, "maxEpoch": 0},
             "epoch": 0, "owner": None, "rev": None, "pending": None,
-            "fences": {},   # epoch -> last Draft slot seq that epoch may own (set when it is taken over)
         }
     elif kind == "LEASE":
         e = entries[body["entryId"]]
-        e["fences"][str(e["epoch"])] = body["draftSeqAtLease"]
         e["epoch"], e["owner"] = body["epoch"], body["owner"]
     elif kind == "REGISTER":
         ops[body["operationId"]] = {
@@ -119,20 +121,27 @@ class Diary:
             for _, rec, _ in records:
                 apply(state, rec["body"])
             loaded = (state, head)
-        self._check_not_truncated(loaded[1])
-        return loaded
+        return self._check_not_truncated(*loaded)
 
-    def _check_not_truncated(self, head: Head) -> None:
+    def _check_not_truncated(self, state: dict, head: Head) -> tuple[dict, Head]:
         """Fail closed if published slots exist beyond the reachable head.
 
         A slot that reads as 404 looks like the empty tail, but on Drive 404 also means
         'deleted' or 'no access'. Every create of a slot is a publication, so the number of
         slot files must not exceed the head sequence; more files means the chain was cut.
+        A concurrent writer may publish between the walk and the listing (review S7, run 3):
+        so the tail is read again *after* the listing. Every file counted by the listing existed
+        before this re-read, so if the chain is intact the re-read reaches at least that many.
         A deleted *last* slot cannot be told apart from one never written (known limitation).
         """
         published = len(self.storage.list_names("commits/slot"))
         if published > head.seq:
-            raise CorruptChain(f"chain truncated: {published} slot files, head reaches only {head.seq}")
+            records, head = self.chain.walk(head.next_slot, head.seq + 1, head.last_hash)
+            for _, rec, _ in records:
+                apply(state, rec["body"])
+            if published > head.seq:
+                raise CorruptChain(f"chain truncated: {published} slot files, head reaches only {head.seq}")
+        return state, head
 
     def _checkpoints(self) -> list[str]:
         names = self.storage.list_names("checkpoint/")
@@ -169,25 +178,45 @@ class Diary:
     def draft_chain(self, entry_id: str) -> Chain:
         return Chain(self.storage, f"draft:{entry_id}")
 
-    @staticmethod
-    def slot_is_fenced(entry: dict, rec: dict) -> bool:
-        """A Draft slot written under an epoch after that epoch was taken over is stale."""
-        epoch = rec["body"]["epoch"]
-        if epoch == entry["epoch"]:
-            return False
-        limit = entry["fences"].get(str(epoch))
-        return limit is None or rec["sequence"] > limit
+    def _draft_view(self, entry_id: str, entry: dict):
+        """Walk the Draft chain from the cursor. Returns (snapshots, max_epoch, head):
+        non-stale snapshots as (slot, rec, digest, max_epoch_through_it). A slot is stale when an
+        earlier slot (or the cursor) carries a newer epoch: it was written after the takeover marker."""
+        cursor = entry["draftCursor"]
+        records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
+        running = cursor.get("maxEpoch", 0)
+        snapshots = []
+        for slot, rec, digest in records:
+            epoch = rec["body"]["epoch"]
+            if epoch < running:
+                continue                          # stale: written after a newer epoch's marker
+            running = epoch
+            if "marker" not in rec["body"]:
+                snapshots.append((slot, rec, digest, running))
+        return snapshots, running, head
 
     def current_draft(self, state: dict, entry_id: str):
-        """Last non-stale slot from the cursor. Stale slots stay in storage for recovery, never current."""
-        e = state["entries"][entry_id]
-        cursor = e["draftCursor"]
-        records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
-        valid = [r for r in records if not self.slot_is_fenced(e, r[1])]
-        if not valid:
+        """Last non-stale snapshot from the cursor. Stale slots stay in storage for recovery, never current."""
+        snapshots, _, head = self._draft_view(entry_id, state["entries"][entry_id])
+        if not snapshots:
             return None, head
-        slot, rec, digest = valid[-1]
-        return {"slot": slot, "seq": rec["sequence"], "sha": digest, "body": rec["body"]}, head
+        slot, rec, digest, max_epoch = snapshots[-1]
+        return {"slot": slot, "seq": rec["sequence"], "sha": digest, "body": rec["body"],
+                "maxEpoch": max_epoch}, head
+
+    def _ensure_marker(self, entry_id: str, entry: dict) -> None:
+        """Write this epoch's takeover marker into the Draft chain unless it is already there.
+        Conflict if a newer epoch has already marked the chain."""
+        epoch = entry["epoch"]
+        dchain = self.draft_chain(entry_id)
+        while True:
+            _, running, head = self._draft_view(entry_id, entry)
+            if running > epoch:
+                raise Conflict("taken over")
+            if running == epoch:
+                return
+            if dchain.publish(dchain.prepare(head, {"marker": "LEASE", "epoch": epoch})) == "PUBLISHED":
+                return
 
     # --- global publication with revalidation --------------------------------
     def _publish(self, build) -> tuple[dict, dict]:
@@ -232,12 +261,11 @@ class Diary:
         """Take (or take over) the editing lease; old epochs are fenced by this publication."""
         def build(state):
             e = state["entries"][entry_id]
-            c = e["draftCursor"]
-            _, dhead = self.draft_chain(entry_id).walk(c["slot"], c["seq"], c["prev"])
-            # slots of the old epoch up to this seq were written before the takeover and stay valid
-            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1,
-                    "draftSeqAtLease": dhead.seq}
-        _, body = self._publish(build)
+            return {"kind": "LEASE", "entryId": entry_id, "owner": self.session, "epoch": e["epoch"] + 1}
+        state, body = self._publish(build)
+        # the marker, not the LEASE, is the boundary for old-epoch autosaves (ordered by create-once);
+        # if this process dies here, the next autosave/Save of this epoch writes it
+        self._ensure_marker(entry_id, state["entries"][entry_id])
         return body["epoch"]
 
     def autosave(self, entry_id: str, text: str, tags: list[dict]) -> int:
@@ -248,9 +276,12 @@ class Diary:
             raise Conflict("not the lease owner")
         dchain = self.draft_chain(entry_id)
         body = {"text": text, "tags": tags, "epoch": e["epoch"], "baseRev": (e["rev"] or {}).get("id")}
+        self._ensure_marker(entry_id, e)
         while True:
-            c = e["draftCursor"]
-            _, head = dchain.walk(c["slot"], c["seq"], c["prev"])
+            _, running, head = self._draft_view(entry_id, e)
+            if running > e["epoch"]:
+                # a newer epoch's marker is ahead: this snapshot would be stale, so report, don't write
+                raise Conflict("taken over")
             attempt = dchain.prepare(head, body)
             if dchain.publish(attempt) == "PUBLISHED":
                 return head.seq + 1
@@ -268,6 +299,10 @@ class Diary:
             e = state["entries"][entry_id]
             if e["owner"] != self.session:
                 return SaveResult("CONFLICT", reason="not the lease owner")
+            try:
+                self._ensure_marker(entry_id, e)
+            except Conflict as exc:
+                return SaveResult("CONFLICT", reason=str(exc))
             draft, _ = self.current_draft(state, entry_id)
             if draft is None:
                 return SaveResult("NO_DRAFT")
@@ -277,7 +312,7 @@ class Diary:
                 return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=computed)
             fingerprint = computed
             blob_id = self.storage.generate_ids(1)[0]
-            draft_ref = {"slot": draft["slot"], "seq": draft["seq"], "sha": draft["sha"]}
+            draft_ref = {"slot": draft["slot"], "seq": draft["seq"], "sha": draft["sha"], "maxEpoch": draft["maxEpoch"]}
 
             def build_register(st):
                 if op_id in st["ops"]:
@@ -297,6 +332,9 @@ class Diary:
             except Conflict as exc:
                 return SaveResult("CONFLICT", reason=str(exc))
             op = state["ops"][op_id]
+            # lost REGISTER to another call with the same ID: compare before using its outcome
+            if op["fingerprint"] != fingerprint:
+                return SaveResult("IDEMPOTENCY_MISMATCH", fingerprint=op["fingerprint"])
         if op["entryId"] != entry_id:
             return SaveResult("IDEMPOTENCY_MISMATCH")
         if op["status"] == "COMMITTED":
@@ -332,7 +370,8 @@ class Diary:
                     "baseRev": o["baseRev"], "revisionId": o["revisionId"],
                     "revisionBlob": {"id": o["revisionBlob"], "sha": sha(blob)}, "newTags": new_tags,
                     "draftCursorAfter": {"slot": draft_rec["nextSlot"], "seq": draft_rec["sequence"] + 1,
-                                         "prev": o["draft"]["sha"]}}
+                                         "prev": o["draft"]["sha"],
+                                         "maxEpoch": o["draft"].get("maxEpoch", 0)}}
         try:
             self._publish(build_save)
         except _Done as done:

@@ -8,7 +8,7 @@ import threading
 import unittest
 
 from spike.chain import Chain, CorruptChain, Head, UnknownOutcome, encode, sha
-from spike.diary import Diary
+from spike.diary import Conflict, Diary
 from spike.faulty import Fault
 from spike.storage import Crash, Unavailable
 from tests.support import make_storage, st01_rounds, st01_writers
@@ -78,11 +78,12 @@ class ST02_ConcurrentAutosaveDraftChain(unittest.TestCase):
             t.start()
         for t in threads:
             t.join()
-        self.assertEqual(sorted(seqs), list(range(1, len(texts) + 1)), "one slot per version")
+        # seq 1 is the acquire's takeover marker
+        self.assertEqual(sorted(seqs), list(range(2, len(texts) + 2)), "one slot per version")
         state, _ = diary.load()
         cursor = state["entries"]["e1"]["draftCursor"]
         records, _ = diary.draft_chain("e1").walk(cursor["slot"], cursor["seq"], cursor["prev"])
-        self.assertEqual(sorted(r["body"]["text"] for _, r, _ in records), sorted(texts))
+        self.assertEqual(sorted(r["body"]["text"] for _, r, _ in records if "marker" not in r["body"]), sorted(texts))
 
 
 class ST03_FailureInjection(unittest.TestCase):
@@ -241,33 +242,51 @@ class ST05_TakeoverBetweenValidateAndPublish(unittest.TestCase):
 
 
 class ST05b_StaleAutosaveAfterTakeover(unittest.TestCase):
-    """Review finding: autosave checked ownership only before writing its slot."""
+    """Review S7: the takeover boundary for Draft is a marker in the Draft chain itself,
+    ordered by create-once against every autosave."""
 
-    def test_old_session_slot_written_after_takeover_is_never_current(self):
+    def test_old_session_autosave_after_takeover_is_rejected_not_lost(self):
         drive, manifest, old = setup(self)
         old.autosave("e1", "written before takeover", [])
         new = Diary(drive, manifest, "s2")
         draft_slot = lambda fid, n: n == "draft:e1/slot"  # noqa: E731
         # the old session passed its ownership check; the takeover lands right before its slot write
         drive.inject(Fault("create", "before", "hook", match=draft_slot, hook=lambda: new.acquire("e1")))
-        old.autosave("e1", "stale text from old session", [])
+        with self.assertRaises(Conflict, msg="the old session is told, its text is not silently dropped"):
+            old.autosave("e1", "stale text from old session", [])
         state, _ = new.load()
         draft, _ = new.current_draft(state, "e1")
         self.assertEqual(draft["body"]["text"], "written before takeover")
-        result = new.save("e1", "op_new")
-        self.assertEqual(result.status, "COMMITTED")
+        self.assertEqual(new.save("e1", "op_new").status, "COMMITTED")
         state, _ = new.load()
         self.assertEqual(new.revision_text(state, "e1"), "written before takeover")
         self.assertEqual(old.save("e1", "op_old").status, "CONFLICT")
 
+    def test_autosave_completed_before_lease_publication_is_kept(self):
+        """Review S7 run 3 (P1): old owner finishes an autosave after the new owner read the
+        Draft head but before LEASE is published; that confirmed autosave must stay current."""
+        drive, manifest, old = setup(self)
+        old.autosave("e1", "v1", [])
+        new = Diary(drive, manifest, "s2")
+        drive.inject(Fault("create", "before", "hook", match=is_global_slot(None),
+                           hook=lambda: old.autosave("e1", "v2", [])))
+        new.acquire("e1")
+        self.assertEqual(new.save("e1", "op_new").status, "COMMITTED")
+        state, _ = new.load()
+        self.assertEqual(new.revision_text(state, "e1"), "v2")
+
     def test_stale_slot_stays_stale_after_a_later_takeover(self):
+        """A slot of an old epoch after a newer marker (e.g. a client without the check) is never current,
+        also after the cursor moved past the marker and after one more takeover."""
         drive, manifest, a = setup(self)
         b = Diary(drive, manifest, "s2")
         a.autosave("e1", "a1", [])
-        drive.inject(Fault("create", "before", "hook", match=lambda f, n: n == "draft:e1/slot",
-                           hook=lambda: b.acquire("e1")))
-        a.autosave("e1", "a-stale", [])
-        # b saves the pre-takeover draft; the stale slot now sits right at the new cursor
+        b.acquire("e1")
+        dchain = a.draft_chain("e1")
+        state, _ = a.load()
+        c = state["entries"]["e1"]["draftCursor"]
+        _, head = dchain.walk(c["slot"], c["seq"], c["prev"])
+        dchain.publish(dchain.prepare(head, {"text": "a-stale", "tags": [], "epoch": 1, "baseRev": None}))
         self.assertEqual(b.save("e1", "opb").status, "COMMITTED")
         state, _ = b.load()
         self.assertEqual(b.revision_text(state, "e1"), "a1", "b saved the pre-takeover draft, not the stale one")
@@ -306,6 +325,23 @@ class ST06b_IdempotencyMismatch(unittest.TestCase):
         retry = Diary(drive, manifest, "s1").save("e1", "op1", fingerprint=first.fingerprint)
         self.assertEqual((retry.status, retry.revision_id), ("COMMITTED", first.revision_id))
         self.assertNotEqual(second.revision_id, first.revision_id)
+
+    def test_concurrent_first_use_of_one_id_with_other_input_is_rejected(self):
+        """Review S7 run 3 (P1): both calls pass the early check while the op does not exist yet;
+        the one that loses REGISTER must compare fingerprints, not adopt the winner's outcome."""
+        drive, manifest, first = setup(self)
+        first.autosave("e1", "v1", [])
+        second = Diary(drive, manifest, "s1")   # same session, another tab/process
+
+        def second_saves_v2():
+            second.autosave("e1", "v2", [])
+            self.assertEqual(second.save("e1", "op1").status, "COMMITTED")
+        drive.inject(Fault("create", "before", "hook", match=is_global_slot(None), hook=second_saves_v2))
+        result = first.save("e1", "op1")
+        self.assertEqual(result.status, "IDEMPOTENCY_MISMATCH")
+        state, _ = first.load()
+        self.assertEqual(first.revision_text(state, "e1"), "v2")
+        self.assertEqual(len(save_bodies(first)), 1)
 
     def test_new_operation_with_stale_frozen_input_is_rejected(self):
         drive, manifest, diary = setup(self)
@@ -385,7 +421,7 @@ class ST08_LateCleanupKeepsNewDraft(unittest.TestCase):
         # the stale cleanup from the crashed process runs late with its old knowledge
         deleted = Diary(drive, manifest, "s1").cleanup_consumed_drafts(
             "e1", old_cursor["slot"], old_cursor["seq"], old_cursor["prev"])
-        self.assertEqual(deleted, 1)
+        self.assertEqual(deleted, 2, "the consumed draft and the acquire marker before it")
         state, _ = diary.load()
         draft, _ = diary.current_draft(state, "e1")
         self.assertEqual(draft["body"]["text"], "new draft")
@@ -413,6 +449,27 @@ class ST09_ExternalChangesAndRevokedAccess(unittest.TestCase):
         drive.delete(records[1][0])
         with self.assertRaises(CorruptChain):
             Diary(drive, manifest, "s1", use_checkpoints=False).load()
+
+    def test_concurrent_publication_during_cold_start_is_not_corruption(self):
+        """Review S7 run 3 (P2): a writer publishes between the cold walk and the slot listing."""
+        drive, manifest, diary = setup(self)
+        diary.autosave("e1", "x", [])
+        diary.save("e1", "op1")
+        cold = Diary(drive, manifest, "s1", use_checkpoints=False)
+        other = Diary(drive, manifest, "s3")
+        inner_list = drive.list_names
+        fired = {"n": 0}
+
+        def list_after_concurrent_create(prefix):
+            if prefix == "commits/slot" and not fired["n"]:
+                fired["n"] += 1
+                other.create_entry("e2")
+            return inner_list(prefix)
+        drive.list_names = list_after_concurrent_create
+        state, head = cold.load()
+        self.assertEqual(fired["n"], 1)
+        self.assertIn("e2", state["entries"])
+        self.assertEqual(head.seq, len(inner_list("commits/slot")))
 
     def test_external_edit_of_revision_blob_is_detected(self):
         drive, manifest, diary = setup(self)
