@@ -251,6 +251,21 @@ class Diary:
             if old is None or head.seq >= old[1].seq:
                 self._dcache[entry_id] = (list(records), head)
 
+    def _publish_draft(self, entry_id: str, head: Head, body: dict) -> str:
+        """Publish into the Draft chain; on success extend this process's cache with our own record
+        (we know its bytes), so the next walk does not read it back."""
+        dchain = self.draft_chain(entry_id)
+        attempt = dchain.prepare(head, body)
+        outcome = dchain.publish(attempt)
+        if outcome == "PUBLISHED":
+            rec = json.loads(attempt.data)
+            with self._dlock:
+                cached = self._dcache.get(entry_id)
+            if cached is not None and cached[1] == head:
+                self._store_draft(entry_id, cached[0] + [(attempt.slot, rec, sha(attempt.data))],
+                                  Head(head.seq + 1, sha(attempt.data), rec["nextSlot"]))
+        return outcome
+
     def _cached_draft_record(self, entry_id: str, slot: str, digest: str):
         with self._dlock:
             cached = self._dcache.get(entry_id)
@@ -273,7 +288,6 @@ class Diary:
         chain unless they are already ahead of the cursor (a crashed writer leaves them to the next one).
         Conflict if a newer epoch has already marked the chain."""
         epoch, cur_rev = entry["epoch"], (entry["rev"] or {}).get("id")
-        dchain = self.draft_chain(entry_id)
         while True:
             _, running, head, saved = self._draft_view(entry_id, entry)
             if running > epoch:
@@ -284,7 +298,7 @@ class Diary:
                 body = {"marker": "SAVED", "epoch": epoch, "rev": cur_rev}
             else:
                 return
-            dchain.publish(dchain.prepare(head, body))   # PUBLISHED or lost to a concurrent slot: re-check
+            self._publish_draft(entry_id, head, body)   # PUBLISHED or lost to a concurrent slot: re-check
 
     def _write_saved_marker(self, entry_id: str) -> None:
         """Best effort right after a committed Save; if it fails, the next autosave/Save writes it."""
@@ -294,8 +308,7 @@ class Diary:
             _, _, head, saved = self._draft_view(entry_id, e)
             rev = (e["rev"] or {}).get("id")
             while rev is not None and rev not in saved:
-                dchain = self.draft_chain(entry_id)
-                if dchain.publish(dchain.prepare(head, {"marker": "SAVED", "epoch": e["epoch"], "rev": rev})) \
+                if self._publish_draft(entry_id, head, {"marker": "SAVED", "epoch": e["epoch"], "rev": rev}) \
                         == "PUBLISHED":
                     return
                 _, _, head, saved = self._draft_view(entry_id, e)
@@ -383,35 +396,48 @@ class Diary:
         return e["epoch"]
 
     def autosave(self, entry_id: str, text: str, tags: list[dict]) -> int:
-        """Write a full Draft snapshot into the entry's own chain. Returns its slot sequence."""
+        """Write a full Draft snapshot into the entry's own chain. Returns its slot sequence.
+
+        One loop does the marker check and the write: per attempt one walk of the Draft tail and one
+        re-read of the global tail (usually two 404 reads) plus the create."""
         state, _ = self.load()
-        e = state["entries"][entry_id]
-        if e["owner"] != self.session:
+        fresh = state["entries"][entry_id]
+        if fresh["owner"] != self.session:
             raise Conflict("not the lease owner")
-        dchain = self.draft_chain(entry_id)
-        body = {"text": text, "tags": tags, "epoch": e["epoch"], "baseRev": (e["rev"] or {}).get("id")}
-        self._ensure_markers(entry_id, e)
+        epoch, base = fresh["epoch"], (fresh["rev"] or {}).get("id")
+        body = {"text": text, "tags": tags, "epoch": epoch, "baseRev": base}
         while True:
-            fresh = self.load()[0]["entries"][entry_id]   # warm: usually one 404 read
             _, running, head, saved = self._draft_view(entry_id, fresh)
-            # every SAVED marker seen in the walk was written after its SAVE committed, so a second
-            # read of the global state sees that revision; if it moved, the view is inconsistent:
-            # check again instead of writing on a base the walk already overtook (review S7, cb2394d)
-            if self.load()[0]["entries"][entry_id]["rev"] != fresh["rev"]:
-                continue
-            if running > e["epoch"]:
+            if running > epoch:
                 # a newer epoch's marker is ahead: this snapshot would be stale, so report, don't write
                 raise Conflict("taken over")
+            # every marker seen in the walk was written after its global publication, so a re-read of
+            # the global state sees it; if state moved, the view is inconsistent: check again
+            # (review S7, cb2394d)
+            now = self.load()[0]["entries"][entry_id]
+            if now["rev"] != fresh["rev"] or now["epoch"] != fresh["epoch"] or now["owner"] != fresh["owner"]:
+                fresh = now
+                if fresh["owner"] != self.session or fresh["epoch"] != epoch:
+                    raise Conflict("taken over")
+                continue
             cur = (fresh["rev"] or {}).get("id")
-            if cur != body["baseRev"] and (cur in saved or fresh["prevRev"] != body["baseRev"]):
+            if cur != base and (cur in saved or fresh["prevRev"] != base):
                 # a Save committed on top of our base and its SAVED marker is ahead: a snapshot on the
                 # old base would land after it and be stale, so report instead (review S7, b15cae7).
                 # Before the marker it is still a snapshot "written during the Save" and is rebased.
                 raise Conflict("saved meanwhile: reload the current revision")
-            attempt = dchain.prepare(head, body)
-            if dchain.publish(attempt) == "PUBLISHED":
+            if running < epoch:
+                marker = {"marker": "LEASE", "epoch": epoch}          # this epoch's takeover marker is missing
+            elif cur is not None and cur == base and cur not in saved:
+                marker = {"marker": "SAVED", "epoch": epoch, "rev": cur}  # the Save's own marker is missing
+            else:
+                marker = None
+            if marker is not None:
+                self._publish_draft(entry_id, head, marker)          # then look again
+                continue
+            if self._publish_draft(entry_id, head, body) == "PUBLISHED":
                 return head.seq + 1
-            # lost the slot to a concurrent autosave: retry into the next one, text kept
+            # lost the slot to a concurrent autosave or marker: look again, text kept
 
     def save(self, entry_id: str, op_id: str, fingerprint: str | None = None) -> SaveResult:
         """Retry contract (08 §4): the client keeps (operationId, fingerprint) and resends both.
