@@ -478,6 +478,39 @@ class ST06c_ForeignSessionCannotFailInFlightSave(unittest.TestCase):
         self.assertEqual(owner.save("e1", "op2").status, "COMMITTED")
 
 
+class ST12_ReadOptimisationsKeepDecisionsFresh(unittest.TestCase):
+    """Read optimisations (cached Draft records, optimistic publication) must not decide on stale state."""
+
+    def test_stale_cache_does_not_produce_a_false_conflict(self):
+        drive, manifest, a = setup(self)
+        a.autosave("e1", "v1", [])
+        self.assertEqual(a.save("e1", "op1").status, "COMMITTED")
+        b = Diary(drive, manifest, "s2")
+        b.load()                                  # b caches: owner s1, rev op1
+        a.autosave("e1", "v2", [])
+        self.assertEqual(a.save("e1", "op2").status, "COMMITTED")
+        # b's cached state is behind (rev op1); its takeover must be validated on fresh state
+        self.assertEqual(b.acquire("e1"), 2)
+        b.autosave("e1", "b text", [])
+        self.assertEqual(b.save("e1", "opb").status, "COMMITTED")
+        state, _ = b.load()
+        self.assertEqual(b.revision_text(state, "e1"), "b text")
+        self.assertEqual(state["ops"]["opb"]["baseRev"], "rev_op2")
+
+    def test_cached_draft_records_do_not_hide_new_slots(self):
+        drive, manifest, a = setup(self)
+        other = Diary(drive, manifest, "s1")      # same session, another process
+        a.autosave("e1", "from a", [])
+        state, _ = a.load()
+        self.assertEqual(a.current_draft(state, "e1")[0]["body"]["text"], "from a")
+        other.autosave("e1", "from other", [])
+        state, _ = a.load()
+        self.assertEqual(a.current_draft(state, "e1")[0]["body"]["text"], "from other")
+        self.assertEqual(a.save("e1", "op1").status, "COMMITTED")
+        state, _ = a.load()
+        self.assertEqual(a.revision_text(state, "e1"), "from other")
+
+
 class ST07_RebuildFromCheckpointAndGenesis(unittest.TestCase):
     def _busy_diary(self):
         drive, manifest, diary = setup(self, checkpoint_every=5)

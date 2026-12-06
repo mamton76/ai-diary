@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
 from dataclasses import dataclass
 
 from .chain import Chain, CorruptChain, Head, UnknownOutcome, encode, sha
@@ -92,6 +93,10 @@ class Diary:
         self.checkpoint_every = checkpoint_every
         self.use_checkpoints = use_checkpoints
         self._cache: tuple[dict, Head] | None = None   # verified state + head of this process
+        # verified Draft records from the last cursor seen, per entry: create-once slots never change,
+        # so a later walk reads only the tail (same trust model as the global warm cache)
+        self._dcache: dict[str, tuple[list, Head]] = {}
+        self._dlock = threading.Lock()
         self.checkpoint_failures = 0   # optional checkpoints that did not complete (primary outcome unaffected)
 
     @staticmethod
@@ -99,9 +104,13 @@ class Diary:
         return Chain(storage, "commits").bootstrap()
 
     # --- reading -------------------------------------------------------------
-    def load(self) -> tuple[dict, Head]:
+    def load(self, fresh: bool = True) -> tuple[dict, Head]:
         """Warm: cached state, then read only the slots after the cached head (usually one 404).
-        Cold: newest valid checkpoint, else genesis (08 §2.1)."""
+        Cold: newest valid checkpoint, else genesis (08 §2.1).
+        fresh=False skips the tail read: only for an optimistic publication, where create-once
+        at the cached head's next slot loses (HEAD_ADVANCED) if the cache is behind."""
+        if self._cache is not None and not fresh:
+            return copy.deepcopy(self._cache[0]), self._cache[1]
         if self._cache is not None:
             state, head = copy.deepcopy(self._cache[0]), self._cache[1]
             records, head = self.chain.walk(head.next_slot, head.seq + 1, head.last_hash)
@@ -193,8 +202,8 @@ class Diary:
         - its baseRev is not the current revision, unless it is the previous revision and the SAVED
           marker of the current revision is still ahead: then it was written during that Save and is
           rebased onto it (the editor kept the newest text)."""
+        records, head = self._walk_draft(entry_id, entry["draftCursor"])
         cursor = entry["draftCursor"]
-        records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
         cur_rev = (entry["rev"] or {}).get("id")
         running = cursor.get("maxEpoch", 0)
         saved_revs: list[str] = []
@@ -214,6 +223,41 @@ class Diary:
             if base_ok:
                 snapshots.append((slot, rec, digest, running))
         return snapshots, running, head, saved_revs
+
+    def _walk_draft(self, entry_id: str, cursor: dict):
+        """Records from the cursor to the tail. Reuses verified records cached by this process and
+        reads only after the cached head (usually one 404); falls back to a full walk from the cursor."""
+        with self._dlock:
+            cached = self._dcache.get(entry_id)
+        if cached is not None:
+            records, head = cached
+            if cursor["slot"] == head.next_slot and cursor["seq"] == head.seq + 1:
+                idx = len(records)
+            else:
+                idx = next((i for i, (slot, rec, _) in enumerate(records)
+                            if slot == cursor["slot"] and rec["sequence"] == cursor["seq"]), None)
+            if idx is not None:
+                tail, head = self.draft_chain(entry_id).walk(head.next_slot, head.seq + 1, head.last_hash)
+                records = records[idx:] + tail
+                self._store_draft(entry_id, records, head)
+                return records, head
+        records, head = self.draft_chain(entry_id).walk(cursor["slot"], cursor["seq"], cursor["prev"])
+        self._store_draft(entry_id, records, head)
+        return records, head
+
+    def _store_draft(self, entry_id: str, records: list, head: Head) -> None:
+        with self._dlock:
+            old = self._dcache.get(entry_id)
+            if old is None or head.seq >= old[1].seq:
+                self._dcache[entry_id] = (list(records), head)
+
+    def _cached_draft_record(self, entry_id: str, slot: str, digest: str):
+        with self._dlock:
+            cached = self._dcache.get(entry_id)
+        for s_, rec, d in (cached[0] if cached else []):
+            if s_ == slot and d == digest:
+                return rec
+        return None
 
     def current_draft(self, state: dict, entry_id: str):
         """Last non-stale snapshot from the cursor. Stale slots stay in storage for recovery, never current."""
@@ -245,22 +289,33 @@ class Diary:
     def _write_saved_marker(self, entry_id: str) -> None:
         """Best effort right after a committed Save; if it fails, the next autosave/Save writes it."""
         try:
-            state, _ = self.load()
+            state, _ = self.load(fresh=False)     # just committed: the cache holds this revision
             e = state["entries"][entry_id]
             _, _, head, saved = self._draft_view(entry_id, e)
             rev = (e["rev"] or {}).get("id")
             while rev is not None and rev not in saved:
                 dchain = self.draft_chain(entry_id)
-                dchain.publish(dchain.prepare(head, {"marker": "SAVED", "epoch": e["epoch"], "rev": rev}))
+                if dchain.publish(dchain.prepare(head, {"marker": "SAVED", "epoch": e["epoch"], "rev": rev})) \
+                        == "PUBLISHED":
+                    return
                 _, _, head, saved = self._draft_view(entry_id, e)
         except (Unavailable, UnknownOutcome):
             pass
 
     # --- global publication with revalidation --------------------------------
     def _publish(self, build) -> tuple[dict, dict]:
+        optimistic = True
         while True:
-            state, head = self.load()
-            body = build(state)
+            # first attempt on the cached state: if it is behind, create-once at its next slot loses
+            state, head = self.load(fresh=not optimistic)
+            try:
+                body = build(state)
+            except (Conflict, _Done):
+                if optimistic:                 # judged on a possibly stale cache: decide on fresh state
+                    optimistic = False
+                    continue
+                raise
+            optimistic = False
             attempt = self.chain.prepare(head, body)
             if self.chain.publish(attempt) == "PUBLISHED":
                 apply(state, body)
@@ -422,10 +477,12 @@ class Diary:
             return SaveResult("CONFLICT", reason=op.get("reason"))
 
         # Prepare: immutable revision blob, create-once with the ID fixed at REGISTER
-        draft_raw = self.storage.read(op["draft"]["slot"])
-        if draft_raw is None or sha(draft_raw) != op["draft"]["sha"]:
-            raise CorruptChain("frozen draft input missing or changed")
-        draft_rec = json.loads(draft_raw)
+        draft_rec = self._cached_draft_record(entry_id, op["draft"]["slot"], op["draft"]["sha"])
+        if draft_rec is None:                  # resumed by another process: read and verify
+            draft_raw = self.storage.read(op["draft"]["slot"])
+            if draft_raw is None or sha(draft_raw) != op["draft"]["sha"]:
+                raise CorruptChain("frozen draft input missing or changed")
+            draft_rec = json.loads(draft_raw)
         blob = encode({"revisionId": op["revisionId"], "entryId": entry_id, "operationId": op_id,
                        "previousRevisionId": op["baseRev"], "text": draft_rec["body"]["text"],
                        "tagIds": [t["tagId"] for t in draft_rec["body"]["tags"]]})
@@ -470,13 +527,13 @@ class Diary:
                 result = self.storage.create(blob_id, "revision", blob)
             except Unavailable:
                 result = None
+            if result == "CREATED":
+                return                         # create-once with our bytes: nothing to compare
             try:
                 existing = self.storage.read(blob_id)
             except Unavailable:
                 continue
             if existing is None:
-                if result == "CREATED":
-                    raise CorruptChain("created blob reads empty")
                 continue
             if existing != blob:
                 raise CorruptChain("revision blob differs from frozen input")
