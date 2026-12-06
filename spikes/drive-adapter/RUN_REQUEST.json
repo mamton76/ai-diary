@@ -1,7 +1,7 @@
 {
-  "purpose": "S7 run 5: full ST rerun after review b15cae7 fixes (9443658: SAVED marker for autosave vs Save, lookup/resume authority, optional checkpoint)",
-  "authorized_by": "Product Owner, 2026-12-06 (chat with Claude: full run 5 approved; isolated test Drive, synthetic data, scope drive.file only)",
-  "reviewed_code_sha": "9443658",
+  "purpose": "S7 run 6: full ST rerun after the autosave race fix (670f322) and read optimisations (9186986); measures ST-11 latency for the PO decision on Save delay",
+  "authorized_by": "Product Owner, 2026-12-06 (chat with Claude: option 1 - optimise reads, then one full run; isolated test Drive, synthetic data, scope drive.file only)",
+  "reviewed_code_sha": "9186986",
   "only": [],
   "st01_rounds": 1000,
   "st01_writers": 8,
