@@ -2,7 +2,7 @@
 
 **ID:** TASK-0006
 **Status:** reviewing
-**Owner / executor:** Product Owner (решения), ChatGPT (planner); независимый reviewer ещё не назначен
+**Owner / executor:** Product Owner (решения), ChatGPT (planner); независимый reviewer Claude
 **Created:** `2026-12-06T11:27:52+00:00`
 **Request key:** `fq08-backup-retention-20261206`
 **Requested by:** Product Owner
@@ -31,7 +31,7 @@
 ## План и исполнители
 
 - [x] **S1 — Исследовать действующие требования и границы типов резервных копий**
-  - **Исполнитель:** planner (после отдельно разрешённого запуска)
+  - **Исполнитель:** ChatGPT (planner)
   - **Проверяет:** Product Owner
   - **Результат:** краткий перечень типов backup/provider copies, различий retention / частота / восстановление, вариантов и ограничений.
 - [x] **S2 — Согласовать параметры, defaults и поведение после permanent delete**
@@ -40,7 +40,7 @@
 - [x] **S3 — Перенести принятые решения в canonical FQ-08 thread и связанные source-документы**
   - **Исполнитель:** planner
   - **Проверяет:** независимый reviewer
-  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. Независимое review ожидается.
+  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. [Review Claude](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6210722584) получено; замечания отработаны, повторное review ожидается.
 - [ ] **S4 — Приёмка Product Owner**
   - **Результат:** согласованный итог; merge только по отдельному разрешению.
 
@@ -55,7 +55,7 @@
 ## Documentation Impact
 
 **Документы для проверки:** Functional Spec и FQ-08 thread/index, baseline inventory и product baseline, Screens Spec (настройки при наличии), 07/08 (последствия для формата/Save/recovery), architecture и docs/plan.md. AQ-OPS-003 учитывать как действующее решение, не переоткрывать без согласования.
-**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan и result.md. Независимый review ещё не проводился.
+**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan и result.md. Review Claude получено 2026-12-06; правки и согласованные уточнения внесены; повторная проверка ожидается.
 
 ## Безопасность / запрещённые действия
 
@@ -63,4 +63,4 @@
 
 ## Открытые вопросы
 
-Продуктовые решения по scope задачи согласованы. Технические параметры реализации (формат backup, порядок публикации/валидации, expiry, точный physical cleanup и безопасный restore) не утверждены и не выполнялись. Ожидается независимое review документации и приёмка Product Owner.
+Продуктовые решения по scope задачи согласованы. Технические параметры реализации (формат backup, порядок публикации/валидации, expiry, точный physical cleanup и безопасный restore) не утверждены и не выполнялись. Ожидается повторное независимое review документации и приёмка Product Owner. Технические остатки включают full/incremental и дедупликацию, storage quota (ST-11), точные пределы retention и предупреждения о нехватке квоты.
