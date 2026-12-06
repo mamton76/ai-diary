@@ -1,8 +1,8 @@
 # TASK-0006 — FQ-08: согласование настроек хранения резервных копий
 
 **ID:** TASK-0006
-**Status:** ready
-**Owner / executor:** Product Owner (решения); planner / reviewer назначаются при отдельном запуске
+**Status:** planning
+**Owner / executor:** Product Owner (решения), ChatGPT (planner); независимый reviewer ещё не назначен
 **Created:** `2026-12-06T11:27:52+00:00`
 **Request key:** `fq08-backup-retention-20261206`
 **Requested by:** Product Owner
@@ -21,6 +21,7 @@
 
 ## Канонический контекст
 
+- [Активное обсуждение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — начато 2026-12-06; ожидается первый выбор Product Owner.
 - [Живой план, §1 и §2](../../../../plan.md).
 - [Functional Spec, FQ-08](../../../../baseline/AI-Diary-Functional-Spec-v0.1.md#14-открытые-системные-вопросы) и [канонический тред](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/00_thread.md), включая SQ-03, SQ-04 и SQ-05.
 - [AQ-OPS-003: восстановление по команде](../../../../baseline/04-open-questions.threads/38_AQ-OPS-003_backup-restore-test/00_thread.md).
