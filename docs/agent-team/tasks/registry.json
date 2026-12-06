@@ -36,6 +36,15 @@
       "requester": "Product Owner",
       "source": "https://github.com/mamton76/ai-diary/pull/13",
       "status": "registered-draft"
+    },
+    {
+      "request_key": "fq08-backup-retention-20261206",
+      "id": "TASK-0006",
+      "slug": "backup-retention-requirements",
+      "title": "FQ-08: согласование настроек хранения резервных копий",
+      "requester": "Product Owner",
+      "source": "https://github.com/mamton76/ai-diary/blob/master/docs/plan.md",
+      "status": "registered-draft"
     }
   ]
 }
