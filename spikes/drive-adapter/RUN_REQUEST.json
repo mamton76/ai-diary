@@ -1,8 +1,8 @@
 {
-  "purpose": "S7 run 4: targeted rerun of ST-05b, ST-06b, ST-09 after Codex re-review fixes (f1bb414: Draft takeover marker, fingerprint after lost REGISTER, cold-start re-read)",
-  "authorized_by": "Product Owner, 2026-12-06 (chat with Claude: run 4 approved, only ST-05b, ST-06b, ST-09; isolated test Drive, synthetic data, scope drive.file only)",
-  "reviewed_code_sha": "3cc8b18",
-  "only": ["ST05b", "ST06b", "ST09"],
+  "purpose": "S7 run 5: full ST rerun after review b15cae7 fixes (9443658: SAVED marker for autosave vs Save, lookup/resume authority, optional checkpoint)",
+  "authorized_by": "Product Owner, 2026-12-06 (chat with Claude: full run 5 approved; isolated test Drive, synthetic data, scope drive.file only)",
+  "reviewed_code_sha": "9443658",
+  "only": [],
   "st01_rounds": 1000,
   "st01_writers": 8,
   "st11_saves": 30
