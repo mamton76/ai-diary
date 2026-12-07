@@ -10,6 +10,7 @@ import sys
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from spike.diary import Diary
@@ -222,3 +223,53 @@ class ST03_RealProcessTermination(unittest.TestCase):
             self.assertEqual(len(saves), 1, point)
             outcomes[point] = "terminated (exit 137), recovered with the same operationId, one SAVE"
         REPORT["st03_terminated_save"] = outcomes
+
+
+@unittest.skipUnless(MODE == "drive", "real test Drive only")
+class ST13_RecoveryPrimitives(unittest.TestCase):
+    """Review S7 (08 §13.2): probes of Drive behaviour the soft-stop recovery would rely on.
+    They record what Drive does; the recovery design takes the outcome as evidence, so the
+    probes pass whatever Drive answers, and only fail if the probe itself cannot run."""
+
+    def _patch_trashed(self, storage, fid, value):
+        from spike.drive import API
+        resp = storage.inner.client.call("PATCH", f"{API}/files/{fid}?fields=id,trashed",
+                                         json.dumps({"trashed": value}).encode(),
+                                         {"Content-Type": "application/json"})
+        self.assertEqual(resp.status, 200, f"trash={value}: HTTP {resp.status}")
+
+    def test_recreate_same_id_after_permanent_delete(self):
+        storage = make_storage(self.id())
+        fid = storage.generate_ids(1)[0]
+        data = json.dumps({"probe": "recreate"}).encode()
+        self.assertEqual(storage.create(fid, "probe", data), "CREATED")
+        storage.delete(fid)                                  # files.delete: permanent, bypasses trash
+        self.assertIsNone(storage.read(fid), "permanently deleted file still readable")
+        try:
+            outcome = storage.create(fid, "probe", data)
+        except Exception as exc:                             # noqa: BLE001 - recorded, not judged
+            outcome = f"error: {exc}"
+        readback = None
+        if outcome == "CREATED":
+            readback = storage.read(fid) == data
+        REPORT["st13_recreate_after_permanent_delete"] = {"create": outcome, "same_bytes_readable": readback}
+
+    def test_trashed_slot_visibility_and_restore(self):
+        from spike.drive import API
+        storage = make_storage(self.id())
+        fid = storage.generate_ids(1)[0]
+        data = json.dumps({"probe": "trash"}).encode()
+        self.assertEqual(storage.create(fid, "probe-trash", data), "CREATED")
+        self._patch_trashed(storage, fid, True)
+        readable_in_trash = storage.read(fid) == data
+        q = urllib.parse.quote(f"'{storage.inner.folder_id}' in parents and trashed=true and name = 'probe-trash'")
+        listed = storage.inner.client.call("GET", f"{API}/files?q={q}&fields=files(id)")
+        visible = listed.status == 200 and fid in [f["id"] for f in listed.json().get("files", [])]
+        recreate_while_trashed = storage.create(fid, "probe-trash", data)
+        self._patch_trashed(storage, fid, False)
+        restored = storage.read(fid) == data
+        REPORT["st13_trash"] = {"read_while_trashed_returns_bytes": readable_in_trash,
+                                "listed_with_trashed_true": visible,
+                                "create_same_id_while_trashed": recreate_while_trashed,
+                                "untrash_restores_bytes": restored}
+        self.assertTrue(restored, "untrash did not restore the file")

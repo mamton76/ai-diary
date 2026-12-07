@@ -128,7 +128,7 @@ Entry state описывает identity и lifecycle, а содержимое б
 | currentRevisionRef | FileRef либо null |
 | committedUpdatedAt | Последний content commit; null до него; autosave не меняет |
 | origin | `{kind: USER \| SYNTHETIC, syntheticType}`; у синтетической записи обязателен тип, например `digest` (AI-19, AI-034); задаётся при создании и не меняется |
-| draftCursor | Binding слота цепочки Draft, с которого читается текущий Draft (§5.1); заменяет прежний draftRef |
+| draftCursor | Binding слота цепочки Draft, с которого читается текущий Draft (§5.1), и `maxEpoch` — наибольшая эпоха, встреченная в цепочке до курсора (0, если не было); заменяет прежний draftRef |
 | pendingOperationId | Текущая незавершённая commit-операция либо null |
 | provenanceRefs | Raw/source references; не редактируются обычным Entry editor |
 
@@ -191,7 +191,7 @@ tagIds Draft могут ссылаться на pendingTags того же Draft.
 
 1. подготовить `draft/slots/NNNNNN/entry.md`, затем `DRAFT.json` со ссылкой на него по hash и с `nextSlot` — binding следующего слота;
 2. create-once `DRAFT.json` по заранее выделенному file ID, как в общей цепочке (08 §2.1): два конкурирующих автосейва одной записи не могут занять один слот;
-3. текущий Draft — последний существующий слот, если идти от `draftCursor` Entry state по `nextSlot`.
+3. текущий Draft — последний **действительный снимок**, если идти от `draftCursor` Entry state по `nextSlot` (маркеры и устаревшие слоты пропускаются — правило ниже).
 
 Entry state при автосейве не меняется; committedUpdatedAt/currentRevisionId остаются прежними. Save, Apply и Discard «потребляют» конкретный слот в общей публикации: `draftCursor` переносится на `nextSlot` потреблённого Draft, поэтому он перестаёт быть текущим. Слот, записанный после этого с устаревшим baseRevisionId или mutationEpoch, — конфликт, а не новый Draft поверх Save. Ownership/epoch проверяется при записи каждого слота.
 
@@ -203,6 +203,8 @@ Entry state при автосейве не меняется; committedUpdatedAt/
 - после зафиксированного Save в цепочку пишется маркер `{marker: SAVED, rev}`. Снимок, записанный во время Save (до маркера) с baseRevisionId предыдущей ревизии, **явно перебазируется** на новую ревизию — набранный текст не теряется. Снимок на старой базе после маркера — Conflict («сохранено, перечитайте»);
 - если процесс умер, не записав маркер, его пишет следующий автосейв или Save этой эпохи; `draftCursor` несёт наибольшую эпоху, встреченную до него, чтобы устаревание сохранялось после Save;
 - автосейв проверяет маркеры и после обхода цепочки Draft перечитывает общее состояние: если ревизия сменилась, проверка повторяется.
+
+**Формат [П, TASK-0005 по ревью S7].** Слот цепочки Draft — либо снимок `draft`, либо запись `draft-marker` (`$defs.draftMarker` в [core-record.schema.json](schemas/file-format-v1/core-record.schema.json)): `marker` = LEASE | SAVED, `mutationEpoch`, `revisionId` (обязателен для SAVED, null для LEASE), `writtenAt`, `nextSlot`; содержимого снимка в маркере нет. Курсор — `$defs.draftCursor` с обязательным `maxEpoch`. **Правило текущего Draft:** идти от курсора; маркер SAVED только запоминает свою ревизию; любой другой слот с `mutationEpoch` меньше наибольшей уже встреченной эпохи (начиная с `draftCursor.maxEpoch`) устарел; маркер LEASE поднимает эту эпоху; снимок годится, если его `baseRevisionId` — текущая ревизия, либо предыдущая, а маркер SAVED текущей ещё не встречен; текущий Draft — последний годный снимок. Сценарии правила — [draft-chain-cases.json](examples/file-format-v1/draft-chain-cases.json); пример Save содержит маркер SAVED после публикации; всё проверяется `tools/format-check/check_format.py`. Формат JSON Python-spike (поля `epoch`, `baseRev`) — упрощение эксперимента, не этот формат.
 
 Стоимость (spike, ST-11): +1 файл на Save и +1 на захват записи. Подробности и тесты — [TASK-0005 findings](../agent-team/tasks/active/TASK-0005_drive-adapter-spike/evidence/findings.md).
 

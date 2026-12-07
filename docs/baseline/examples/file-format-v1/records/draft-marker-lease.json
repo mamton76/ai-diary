@@ -1,0 +1,14 @@
+{
+  "formatVersion": "1.0.0-draft.1",
+  "schema": "draft-marker",
+  "entryId": "entry_demo",
+  "marker": "LEASE",
+  "mutationEpoch": 4,
+  "revisionId": null,
+  "writtenAt": "2026-10-19T09:00:00Z",
+  "nextSlot": {
+    "path": "entries/2026/10/2026-10-18__entry_demo/draft/slots/000010/DRAFT.json",
+    "provider": "google_drive",
+    "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000010"
+  }
+}

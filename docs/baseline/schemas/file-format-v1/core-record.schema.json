@@ -422,7 +422,7 @@
           }
         },
         "draftCursor": {
-          "$ref": "#/$defs/slot"
+          "$ref": "#/$defs/draftCursor"
         }
       },
       "required": [
@@ -903,6 +903,124 @@
         "path",
         "provider",
         "objectId"
+      ],
+      "additionalProperties": false
+    },
+    "draftCursor": {
+      "type": "object",
+      "description": "Binding of the first Draft slot not yet consumed, plus the highest mutation epoch seen in the Draft chain before it (07 §5.1): staleness of old-epoch slots survives a Save. 0 when no epoch was seen.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "const": "google_drive"
+        },
+        "objectId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maxEpoch": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "path",
+        "provider",
+        "objectId",
+        "maxEpoch"
+      ],
+      "additionalProperties": false
+    },
+    "draftMarker": {
+      "type": "object",
+      "description": "Boundary record in an entry's Draft chain (07 §5.1). LEASE: written by the new owner after a takeover; old-epoch snapshots after it are stale. SAVED: written after a committed Save; snapshots on the previous base before it are rebased, after it are stale. Not a Draft snapshot: carries no content.",
+      "properties": {
+        "formatVersion": {
+          "const": "1.0.0-draft.1"
+        },
+        "schema": {
+          "const": "draft-marker"
+        },
+        "entryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "marker": {
+          "enum": [
+            "LEASE",
+            "SAVED"
+          ]
+        },
+        "mutationEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "revisionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "writtenAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nextSlot": {
+          "$ref": "#/$defs/slot"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "schema",
+        "entryId",
+        "marker",
+        "mutationEpoch",
+        "revisionId",
+        "writtenAt",
+        "nextSlot"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "marker": {
+                "const": "SAVED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "revisionId": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "marker": {
+                "const": "LEASE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "revisionId": {
+                "type": "null"
+              }
+            }
+          }
+        }
       ],
       "additionalProperties": false
     },
@@ -2437,6 +2555,9 @@
     },
     {
       "$ref": "#/$defs/draft"
+    },
+    {
+      "$ref": "#/$defs/draftMarker"
     },
     {
       "$ref": "#/$defs/catalog"
