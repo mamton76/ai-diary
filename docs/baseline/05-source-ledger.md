@@ -143,7 +143,7 @@ Checklist реализации и roadmap.
 - `assets`;
 - `catalogs`;
 - `indexes`;
-- migrations/backups/export.
+- migrations/backups/export (историческая раскладка; текущий backup location уточнён в [FQ-08/SQ-07](AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) и [07](07-file-format-v1-draft.md)).
 
 **Использовано для:**
 

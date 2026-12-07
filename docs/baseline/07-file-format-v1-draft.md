@@ -73,10 +73,13 @@ AI-Diary/
   proposals/
   indexes/                    # derived, не обязательны на первом срезе
   exports/
-  backups/
   migrations/
   trash/
+
+AI-Diary-Backups/            # отдельная управляемая папка пользователя вне рабочего дерева AI-Diary
 ~~~
+
+**[Д, 07.12.2026]** Backup вне рабочего дерева diary на Google Drive пользователя; `AI-Diary-Backups/` — пример имени, не утверждённый storage layout. Это не часть рабочего commit chain и не derived index. MVP: полный самостоятельно восстанавливаемый ZIP согласованного canonical состояния (включая commit records, referenced snapshots, manifest, formatVersion и управляемые assets); внешние originals и derived indices не входят. Формат совместим с будущим FQ-EXPORT-001. После записи под временным именем проверить manifest, полноту required referenced объектов и hashes; до успешной проверки copy не считается пригодной, ротация не запускается. Retention обычных ZIP только по количеству (N, default 7, min 1), последний предмиграционный snapshot хранится сверх N; до успешного окончания новой migration защищены оба snapshot. Расписание и защита копий — [FQ-08/SQ-07](AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md). Точный ZIP layout/manifest, scope доступа, streaming и физический протокол backup/restore ещё проектируются; storage quota измеряется в ST-11/проверке backup, full/incremental и dedup могут оптимизироваться позже.
 
 **[Д, 16.11.2026]** Сохраняется раскладка живого дневника `entries/YYYY/MM/YYYY-MM-DD__<entryId>/`: год, месяц и дата — дата события на момент создания записи (без даты — дата создания), `entryId` стабилен. При исправлении даты события папка не переносится и не переименовывается; дата в имени — подсказка для навигации, актуальная дата — в Revision. Существующие папки не мигрируются ([07/Q-01](07-file-format-v1-draft.threads/01_entry-folder-layout/00_thread.md)). Пути в примере и схеме пока используют упрощённое `entries/entry_demo/`; обновляются в TASK-0002/S4. Archive/Trash в этом проекте меняют lifecycle, а не обязаны физически переносить папку во время Save.
 

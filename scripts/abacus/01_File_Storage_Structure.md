@@ -4,6 +4,8 @@
 
 This document describes the proposed folder structure for the file-based AI Diary storage.
 
+> Historical Abacus storage proposal. The `backups/` layout shown below is not the target Web/API MVP backup location: the accepted [FQ-08/SQ-07 decision](../../docs/baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) and [file-format draft 07](../../docs/baseline/07-file-format-v1-draft.md) require a separate managed folder on the user's Google Drive, outside the working diary tree. This note does not change existing Abacus runtime or migrate existing data.
+
 The storage may live on:
 
 - Google Drive;
@@ -639,6 +641,8 @@ For manual early debugging, this can be minimal or postponed.
 These folders are planned for later.
 
 ### `backups/`
+
+Historical layout only; the target backup location and retention policy are defined by [FQ-08/SQ-07](../../docs/baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md).
 
 Snapshots before migrations or major operations.
 

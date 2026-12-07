@@ -7,7 +7,7 @@
 **Ведёт:** —  
 **Режим фиксации:** written-turns  
 **Родитель:** —  
-**Дочерние треды:** [FQ-08/SQ-01 — lifecycle после Restore из Trash](01_SQ-01_restore-lifecycle/00_thread.md); [FQ-08/SQ-02 — external original](02_SQ-02_external-original-delete/00_thread.md); [FQ-08/SQ-03 — содержимое при permanent delete Entry](03_SQ-03_entry-permanent-delete-content/00_thread.md); [FQ-08/SQ-04 — срок хранения Asset Trash](04_SQ-04_asset-trash-retention/00_thread.md); [FQ-08/SQ-05 — orphaned partial uploads cleanup](05_SQ-05_orphaned-partial-upload-cleanup/00_thread.md); [FQ-08/SQ-06 — late successful upload completion](06_SQ-06_late-upload-completion-after-discard/00_thread.md)  
+**Дочерние треды:** [FQ-08/SQ-01 — lifecycle после Restore из Trash](01_SQ-01_restore-lifecycle/00_thread.md); [FQ-08/SQ-02 — external original](02_SQ-02_external-original-delete/00_thread.md); [FQ-08/SQ-03 — содержимое при permanent delete Entry](03_SQ-03_entry-permanent-delete-content/00_thread.md); [FQ-08/SQ-04 — срок хранения Asset Trash](04_SQ-04_asset-trash-retention/00_thread.md); [FQ-08/SQ-05 — orphaned partial uploads cleanup](05_SQ-05_orphaned-partial-upload-cleanup/00_thread.md); [FQ-08/SQ-06 — late successful upload completion](06_SQ-06_late-upload-completion-after-discard/00_thread.md); [FQ-08/SQ-07 — backup retention](07_SQ-07_backup-retention/00_thread.md)  
 **Куда переносим решение:** Functional/Screens Specs, file-format / Save design, inventory/product baseline
 
 ## Вопрос
@@ -59,5 +59,19 @@ Codex / ChatGPT — (2026-11-08) Отдельное решение по отсу
 ChatGPT — (2026-11-08) Отдельный SQ-05 подтвердил автоматическую очистку *неуспешных* partial/staging uploads после 7 дней без актуальных удерживающих ссылок, с повторной проверкой. Готовые originals не затрагиваются; late completion остаётся открытым. [SQ-05](05_SQ-05_orphaned-partial-upload-cleanup/00_thread.md).
 
 ChatGPT — (2026-11-15) Late completion успешных uploads после Discard закрыт в [SQ-06](06_SQ-06_late-upload-completion-after-discard/00_thread.md): не восстанавливать Draft, применить ранее подтверждённый выбор Keep/soft delete, при неизвестном выборе сохранить готовый original; 7-дневный orphaned partial cleanup готовые originals не затрагивает.
+
+ChatGPT — (2026-12-06) В рамках TASK-0006 открыт [SQ-07 — backup retention](07_SQ-07_backup-retention/00_thread.md). Решение по готовым Asset не меняется; параметры хранения ещё не согласованы.
+
+ChatGPT — (2026-12-06) [SQ-07](07_SQ-07_backup-retention/00_thread.md) согласован: 30 дней по умолчанию, настраиваемая частота (раз в сутки при изменениях), ручное создание, предмиграционный snapshot, хранение последней пригодной копии и восстановление состояния на дату backup; отдельная папка Drive пользователя. Physical cleanup protocol остаётся открытым.
+
+ChatGPT — (2026-12-06) После review SQ-07 дополнен настройкой расписания (default enabled, disable не удаляет копии), поведением migration snapshot, критериями изменения и пригодности backup. Продуктовые решения согласованы; детали квоты/формата, физического cleanup и реализации остаются открытыми.
+
+ChatGPT — (2026-12-07) PO явно подтвердила место хранения и уточнения по migration snapshot, частоте и canonical change detection; [SQ-07](07_SQ-07_backup-retention/00_thread.md) остаётся resolved. Остальные открытые технические части FQ-08 этим не закрываются.
+
+ChatGPT — (2026-12-07) PO подтвердила дополнение SQ-07: просмотр списка и ручное удаление целых незащищённых управляемых backup; последняя пригодная и snapshot незавершённой migration защищены. Физический протокол ручного удаления остаётся открытым.
+
+ChatGPT — (2026-12-07) PO явно подтвердила пересмотр в [SQ-07](07_SQ-07_backup-retention/00_thread.md): вместо срока — N пригодных копий (default 7, минимум 1), полный самостоятельный ZIP для MVP, ротация после validation, проверка корзины Drive и защита от ошибочного удаления. Остальные решения FQ-08 не меняются; техническая реализация остаётся открытой.
+
+ChatGPT — (2026-12-07) В [SQ-07](07_SQ-07_backup-retention/00_thread.md) принято исключение: последний предмиграционный snapshot хранится сверх N до явного удаления или успешного завершения следующей migration; текущая незавершённая migration защищает свой snapshot, предыдущая защита сохраняется. Продуктовый контракт уточнён, реализация не запускалась.
 
 **Решение:** [принято] (2026-10-18) При снятии связи Asset с записью, в том числе при Discard добавлений Draft, применяется одно правило: если снимаемая связь единственная, предложить удалить сам Asset; если есть другие логические связи, снять только текущую без предложения глобального удаления в этом flow. Удаление — только по явному подтверждению и означает soft delete в Asset Trash, не permanent delete. При отказе от удаления связь всё равно снимается, Asset остаётся в библиотеке; при отсутствии Active Entry links он виден в Unlinked.
