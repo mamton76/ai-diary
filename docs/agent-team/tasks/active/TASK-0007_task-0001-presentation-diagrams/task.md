@@ -8,10 +8,10 @@
 **Requested by:** Product Owner
 **Source:** https://github.com/mamton76/ai-diary/blob/master/docs/agent-team/tasks/completed/TASK-0001_agent-team-protocol/presentation/index.html
 **Related tasks:** [TASK-0001](../../completed/TASK-0001_agent-team-protocol/task.md)
-**External links:** [Регистрация](https://github.com/mamton76/ai-diary/actions/runs/47782158754)
+**External links:** [Регистрация](https://github.com/mamton76/ai-diary/actions/runs/47782158754) · [PR #20](https://github.com/mamton76/ai-diary/pull/20)
 **Presentation:** not-needed — результат задачи сам является правкой презентации TASK-0001; изменения видны в её preview и описаны в result.md.
 **Presentation source:** —
-**Presentation preview URL:** not deployed
+**Presentation preview URL:** https://task-task-0007-task-0001-pre.ai-diary-935.pages.dev/TASK-0001/ — Cloudflare Pages, preview ветки PR #20; открытие проверено 2026-12-07
 
 ## Цель и границы
 

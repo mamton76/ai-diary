@@ -2,9 +2,9 @@
 
 **Status:** in-progress (ждёт независимого ревью и приёмки Product Owner)
 **Date:** 2026-12-07
-**External links:** [Регистрация](https://github.com/mamton76/ai-diary/actions/runs/47782158754) · PR — см. описание ветки `task/TASK-0007-task-0001-presentation-diagrams`
+**External links:** [Регистрация](https://github.com/mamton76/ai-diary/actions/runs/47782158754) · [PR #20](https://github.com/mamton76/ai-diary/pull/20)
 **Presentation:** not-needed — результат задачи сам является правкой презентации TASK-0001
-**Presentation preview URL:** not deployed — ссылка Cloudflare Pages на preview PR появится в комментарии к PR; production обновится после merge: https://ai-diary-935.pages.dev/TASK-0001/index.html
+**Presentation preview URL:** https://task-task-0007-task-0001-pre.ai-diary-935.pages.dev/TASK-0001/ — preview ветки PR #20 (Cloudflare Pages, открытие проверено 2026-12-07; коммит `ae0dd52`). Production обновится после merge: https://ai-diary-935.pages.dev/TASK-0001/index.html
 
 ## Что сделано
 
@@ -24,7 +24,7 @@ HTML по-прежнему самодостаточный: без внешних
 | Gate | Результат | Ссылка / лог |
 |---|---|---|
 | Acceptance criteria | выполнены автором; ждут независимой проверки | task.md |
-| Tests / build / CI (локально) | **passed**: `unittest` (24 теста), `build_discussions.py --check`, `register_task.py --validate`, `build_preview_site.py` | CI на PR — см. checks |
+| Tests / build / CI (локально) | **passed**: `unittest` (24 теста), `build_discussions.py --check`, `register_task.py --validate`, `build_preview_site.py` | PR #20 на `ae0dd52`: `documentation` — success, `Cloudflare Pages` — success. `Workers Builds: ai-diary-reports` — failure («This Worker does not exist»): та же ошибка есть и на master (`cf7129e`), это не связано с задачей |
 | Рендер | Playwright/Chromium: все разделы в светлой и тёмной теме при ширине 1100 и 390 px, клик и Enter по состояниям, демо устаревшего треда, переключатель «До/После»; ошибок в консоли нет | скриншоты не коммитятся |
 | Independent review | pending (S3) | — |
 | Documentation Impact | проверен: протокол не меняется, source docs не затронуты | task.md |
