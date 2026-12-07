@@ -931,7 +931,7 @@ User ownership должен быть явным в authenticated backend context
 - backup/restore;
 - прозрачный AI provenance.
 
-**[Д, 06.12.2026] Backup/restore policy:** управляемые backup на Drive пользователя вне рабочего дерева; retention 30 дней по умолчанию, автоматический backup включён (по умолчанию ежедневно при изменениях canonical данных), обе настройки изменяемы. Ручное создание независимо от расписания, snapshot перед migration, всегда защищена последняя пригодная копия; выключение расписания не удаляет backup. Полный restore возвращает состояние выбранной даты, включая позднее удалённое содержимое. Полный контракт — [Functional Spec §4](AI-Diary-Functional-Spec-v0.1.md) и [FQ-08/SQ-07](AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md).
+**[Д, 06.12.2026] Backup/restore policy:** управляемые backup на Drive пользователя вне рабочего дерева; retention 30 дней по умолчанию, автоматический backup включён (по умолчанию ежедневно при изменениях canonical данных), обе настройки изменяемы. Ручное создание независимо от расписания, snapshot перед migration, всегда защищена последняя пригодная копия; выключение расписания не удаляет backup. Пользователь может вручную удалить целые незащищённые управляемые копии; защищённые копии и рабочие данные не затрагиваются. Полный restore возвращает состояние выбранной даты, включая позднее удалённое содержимое. Полный контракт — [Functional Spec §4](AI-Diary-Functional-Spec-v0.1.md) и [FQ-08/SQ-07](AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md).
 
 Первый web/backend MVP — online-first; полный offline-first отложен, но защита уже введённого текста от кратковременных сетевых сбоев обязательна.
 
