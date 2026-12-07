@@ -9,7 +9,7 @@
 ## 1. Сейчас
 
 1. **Слить [PR #9](https://github.com/mamton76/ai-diary/pull/9)**: формат и сравнение времени события (FQ-05/SQ-07…SQ-09), контракт ошибок API (FQ-09), записи запусков AI (AQ-AI-003), проверка ответов AI (AQ-AI-007), детали минимального дайджеста (AQ-AI-011), метрики вместо лимитов (FQ-10).
-2. **Проверка адаптера Drive (spike)** по [07](baseline/07-file-format-v1-draft.md) и [08](baseline/08-save-recovery-design.md) — обязательный gate до первой версии, меняющей данные: тесты ST-01…ST-11 (08 §11), отчёт подписывает Product Owner; после этого окончательное утверждение 07/08. В spike же — `operationInput` для CATALOG/LIFECYCLE и загрузка больших файлов в обход лимита Cloud Run 32 MiB на HTTP/1-запрос (OPS-008).
+2. **Проверка адаптера Drive (spike, TASK-0005 / PR #17)** по [07](baseline/07-file-format-v1-draft.md) и [08](baseline/08-save-recovery-design.md): S7 завершён 2026-12-07, run 6 — 46 PASS, run 7 — 29 PASS, 0 FAIL; ST-10 отложен до FQ-08 (D1). Осталась подпись отчёта Product Owner (D7), после неё — окончательное утверждение 07/08. До первой версии, меняющей реальные данные, обязательны повторные тесты production-адаптера и recovery gates 08 §13.2–13.3. В spike же — `operationInput` для CATALOG/LIFECYCLE и загрузка больших файлов в обход лимита Cloud Run 32 MiB на HTTP/1-запрос (OPS-008).
 3. **FQ-08: срок хранения бэкапов** — до того, как backend начнёт писать в реальный дневник.
 
 ## 2. Обсудить до этапа
