@@ -21,7 +21,7 @@
 
 ## Канонический контекст
 
-- [Принятое решение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — согласовано Product Owner 2026-12-06.
+- [Принятое решение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — согласовано Product Owner 2026-12-06, уточнения явно подтверждены 2026-12-07.
 - [Живой план, §1 и §2](../../../../plan.md).
 - [Functional Spec, FQ-08](../../../../baseline/AI-Diary-Functional-Spec-v0.1.md#14-открытые-системные-вопросы) и [канонический тред](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/00_thread.md), включая SQ-03, SQ-04 и SQ-05.
 - [AQ-OPS-003: восстановление по команде](../../../../baseline/04-open-questions.threads/38_AQ-OPS-003_backup-restore-test/00_thread.md).
@@ -40,7 +40,7 @@
 - [x] **S3 — Перенести принятые решения в canonical FQ-08 thread и связанные source-документы**
   - **Исполнитель:** planner
   - **Проверяет:** независимый reviewer
-  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. [Review Claude](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6210722584) получено; замечания отработаны, повторное review ожидается.
+  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. [Review Claude](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6210722584) получено; основные замечания приняты в [повторном review](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6211655632); оставшиеся замечания обработаны 2026-12-07, ожидается финальная проверка.
 - [ ] **S4 — Приёмка Product Owner**
   - **Результат:** согласованный итог; merge только по отдельному разрешению.
 
@@ -55,7 +55,7 @@
 ## Documentation Impact
 
 **Документы для проверки:** Functional Spec и FQ-08 thread/index, baseline inventory и product baseline, Screens Spec (настройки при наличии), 07/08 (последствия для формата/Save/recovery), architecture и docs/plan.md. AQ-OPS-003 учитывать как действующее решение, не переоткрывать без согласования.
-**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan и result.md. Review Claude получено 2026-12-06; правки и согласованные уточнения внесены; повторная проверка ожидается.
+**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan, историческая пометка в `scripts/abacus/01_File_Storage_Structure.md` и result.md. Review Claude получено 2026-12-06; правки и согласованные уточнения внесены; повторная проверка ожидается.
 
 ## Безопасность / запрещённые действия
 
