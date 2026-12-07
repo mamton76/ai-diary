@@ -45,6 +45,15 @@
       "requester": "Product Owner",
       "source": "https://github.com/mamton76/ai-diary/blob/master/docs/plan.md",
       "status": "registered-draft"
+    },
+    {
+      "request_key": "task0001-presentation-diagrams-20261207",
+      "id": "TASK-0007",
+      "slug": "task-0001-presentation-diagrams",
+      "title": "Схемы в презентации TASK-0001: состояния, роли, до/после, треды",
+      "requester": "Product Owner",
+      "source": "https://github.com/mamton76/ai-diary/blob/master/docs/agent-team/tasks/completed/TASK-0001_agent-team-protocol/presentation/index.html",
+      "status": "registered-draft"
     }
   ]
 }
