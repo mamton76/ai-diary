@@ -65,14 +65,62 @@ th{color:var(--muted);font-weight:600}
 .legend{font-size:.85rem;color:var(--muted)}
 footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
 .theme{float:right;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:.85rem;cursor:pointer}
+.note{background:var(--ok-soft);border-radius:12px;padding:10px 14px;margin:12px 0 0;font-size:.92rem}
+.note b{color:var(--ok)}
+/* diagrams */
+.dia-wrap{overflow-x:auto;margin:0 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px}
+.dia{display:block;width:100%;min-width:660px;height:auto}
+.dia text{font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--ink)}
+.dia .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.dia .b{font-weight:600}
+.dia .lbl,.dia .muted{font-size:11.5px;fill:var(--muted)}
+.dia .warnt{font-size:11.5px;fill:var(--warn)}
+.dia .pin{font-size:12px;font-weight:700;fill:var(--accent)}
+.dia rect{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.dia .main rect{fill:var(--accent-soft);stroke:var(--accent)}
+.dia .side rect{fill:var(--warn-soft);stroke:var(--warn)}
+.dia .fin rect{fill:var(--ok-soft);stroke:var(--ok)}
+.dia .pl rect{fill:var(--plan-soft);stroke:var(--plan);stroke-dasharray:5 4}
+.dia .pl text{fill:var(--plan)}
+.dia .e{fill:none;stroke:var(--muted);stroke-width:1.5}
+.dia .e.dash{stroke-dasharray:5 4}
+.dia .e.okline{stroke:var(--ok)}
+.dia .e.bad{stroke:var(--warn);stroke-dasharray:4 4}
+.ah{fill:var(--muted)}.ah-acc{fill:var(--accent)}.ah-ok{fill:var(--ok)}.ah-warn{fill:var(--warn)}
+#sm .n{cursor:pointer}
+#sm .n:focus{outline:none}
+#sm .n:focus-visible rect{stroke-width:3.5}
+#sm .n,#sm .e,#sm .lbl{transition:opacity .15s}
+#sm.focus .n,#sm.focus .e,#sm.focus .lbl{opacity:.3}
+#sm.focus .n.sel,#sm.focus .n.nx,#sm.focus .e.out,#sm.focus .lbl.out{opacity:1}
+#sm .e.out{stroke:var(--accent);stroke-width:2.5}
+#sm .n.sel rect{stroke-width:3}
+#sm .n.nx rect{stroke:var(--accent);stroke-width:2.5}
+/* steps timeline */
+.tl{display:flex;margin:6px 0 14px;overflow-x:auto}
+.tl div{flex:1 0 44px;text-align:center;position:relative;font-size:.8rem;color:var(--muted)}
+.tl div::before{content:"";position:absolute;top:10px;left:-50%;right:50%;height:3px;background:var(--line)}
+.tl div:first-child::before{display:none}
+.tl div.done::before{background:var(--ok)}
+.tl i{display:grid;place-items:center;width:22px;height:22px;margin:0 auto 4px;border-radius:50%;border:2px solid var(--line);background:var(--surface);position:relative;z-index:1;font-style:normal;font-size:.75rem;font-weight:700;color:var(--bg)}
+.tl .done i{background:var(--ok);border-color:var(--ok)}
+.tl .po i{background:var(--plan);border-color:var(--plan)}
+.outcome{display:block;margin-top:6px;font-size:.88rem;color:var(--ok)}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+  <marker id="ah-acc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-acc"/></marker>
+  <marker id="ah-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-ok"/></marker>
+  <marker id="ah-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-warn"/></marker>
+</defs></svg>
 <header>
   <button class="theme" id="theme" type="button">Тема</button>
-  <span class="badge">TASK-0001</span><span class="badge">PR #10</span><span class="badge">черновик презентации</span>
+  <span class="badge">TASK-0001</span><span class="badge">PR #10</span><span class="badge">принята Product Owner</span><span class="badge">схемы: TASK-0007</span>
   <h1>Протокол команды Claude + Codex</h1>
   <p class="sub">Как агенты берут задачу, обсуждают, проверяют друг друга и отдают вам результат — и что из этого уже работает, а что пока только описано.</p>
+  <p class="note"><b>Итог:</b> задача <code>completed</code> 2026-11-16 — PR #10 смёрджен Product Owner, S6 и S7 приняты им без отдельной проверки другим агентом. Содержимое — снимок на момент ревью PR #10; схемы и отметки об итоге добавлены в TASK-0007.</p>
 </header>
 
 <nav aria-label="Разделы"><div class="tabs" role="tablist" id="tabs"></div></nav>
@@ -93,6 +141,46 @@ footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
     <button type="button" data-mode="before" aria-pressed="false">До PR</button>
     <button type="button" data-mode="after" aria-pressed="true">После PR</button>
   </div>
+  <div class="dia-wrap" id="ba-before" hidden>
+  <svg class="dia" viewBox="0 0 920 250" role="img" aria-label="До PR: история задачи разбросана по сессиям агентов и комментариям GitHub, контекст переносите вы вручную">
+    <g><rect x="40" y="24" width="210" height="62" rx="10"/><text x="145" y="48" text-anchor="middle" class="b">Сессия Claude</text><text x="145" y="68" text-anchor="middle" class="muted">договорённости в чате</text></g>
+    <g><rect x="355" y="24" width="210" height="62" rx="10"/><text x="460" y="48" text-anchor="middle" class="b">Сессия Codex</text><text x="460" y="68" text-anchor="middle" class="muted">своя отдельная история</text></g>
+    <g><rect x="670" y="24" width="210" height="62" rx="10"/><text x="775" y="48" text-anchor="middle" class="b">Комментарии GitHub</text><text x="775" y="68" text-anchor="middle" class="muted">ревью — в свободной форме</text></g>
+    <text x="145" y="106" text-anchor="middle" class="warnt">✕ теряется вместе с сессией</text>
+    <text x="460" y="106" text-anchor="middle" class="warnt">✕ теряется вместе с сессией</text>
+    <text x="775" y="106" text-anchor="middle" class="warnt">✕ привязано к GitHub</text>
+    <g class="main"><rect x="350" y="170" width="220" height="58" rx="10"/><text x="460" y="193" text-anchor="middle" class="b">Вы</text><text x="460" y="212" text-anchor="middle" class="muted">переносите контекст вручную</text></g>
+    <path class="e dash" d="M380 168 L190 118" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="e dash" d="M460 168 L460 118" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="e dash" d="M540 168 L730 118" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <text x="250" y="160" text-anchor="middle" class="lbl">копируете</text>
+    <text x="672" y="160" text-anchor="middle" class="lbl">собираете итог</text>
+  </svg></div>
+  <div class="dia-wrap" id="ba-after">
+  <svg class="dia" viewBox="0 0 920 270" role="img" aria-label="После PR: задача, обсуждения и итог хранятся в репозитории; агенты работают через ветки и PR, вы получаете сводку и решаете о merge">
+    <g class="main"><rect x="290" y="16" width="340" height="186" rx="12"/>
+      <text x="460" y="40" text-anchor="middle" class="b">Репозиторий — источник истины</text>
+      <text x="312" y="68" class="mono">tasks/active/TASK-NNNN_slug/</text>
+      <text x="330" y="92" class="mono">task.md</text><text x="448" y="92" class="muted">постановка, критерии</text>
+      <text x="330" y="114" class="mono">discussion/</text><text x="448" y="114" class="muted">треды → 00_all.md</text>
+      <text x="330" y="136" class="mono">result.md</text><text x="448" y="136" class="muted">итог и проверки</text>
+      <text x="330" y="158" class="mono">presentation/</text><text x="448" y="158" class="muted">для нетривиальных</text>
+      <text x="312" y="186" class="muted">переносимый Markdown, читается без GitHub</text></g>
+    <g><rect x="30" y="34" width="180" height="54" rx="10"/><text x="120" y="56" text-anchor="middle" class="b">Claude</text><text x="120" y="75" text-anchor="middle" class="muted">план, разработка</text></g>
+    <g><rect x="30" y="128" width="180" height="54" rx="10"/><text x="120" y="150" text-anchor="middle" class="b">Codex</text><text x="120" y="169" text-anchor="middle" class="muted">независимое ревью</text></g>
+    <path class="e" d="M213 61 L287 80" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="e" d="M213 155 L287 136" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <text x="250" y="114" text-anchor="middle" class="lbl">ветки, PR</text>
+    <g class="fin"><rect x="710" y="62" width="180" height="62" rx="10"/><text x="800" y="86" text-anchor="middle" class="b">Вы</text><text x="800" y="106" text-anchor="middle" class="muted">читаете сводку</text></g>
+    <path class="e okline" d="M633 74 L707 80" marker-end="url(#ah-ok)"/>
+    <path class="e" d="M707 112 L633 118" marker-end="url(#ah)"/>
+    <text x="670" y="62" text-anchor="middle" class="lbl">сводка</text>
+    <text x="682" y="146" text-anchor="middle" class="lbl">разрешение</text>
+    <text x="682" y="160" text-anchor="middle" class="lbl">merge / deploy</text>
+    <text x="800" y="146" text-anchor="middle" class="lbl">result.md, презентация</text>
+    <g><rect x="345" y="222" width="230" height="38" rx="10"/><text x="460" y="246" text-anchor="middle"><tspan class="b">GitHub</tspan><tspan class="muted"> — транспорт: PR и CI</tspan></text></g>
+    <path class="e dash" d="M460 205 L460 219" marker-start="url(#ah)" marker-end="url(#ah)"/>
+  </svg></div>
   <div class="scroll"><table>
     <thead><tr><th>Вопрос</th><th id="ba-head">После PR</th></tr></thead>
     <tbody id="ba-body"></tbody>
@@ -101,14 +189,30 @@ footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
 
 <section id="lifecycle" data-title="Путь задачи">
   <h2>Путь задачи: машина состояний</h2>
-  <p class="sub">Нажмите на состояние. Обведены те, в которые можно перейти дальше.</p>
-  <div class="states" id="states"></div>
-  <div class="card" id="state-info"></div>
+  <p class="sub">Нажмите на состояние (или Tab + Enter): подсветятся переходы, разрешённые из него. Синие — основной путь, красные — остановки, зелёное — финал.</p>
+  <div class="dia-wrap"><svg class="dia" id="sm" viewBox="0 0 920 350" role="group" aria-label="Машина состояний задачи"></svg></div>
+  <div class="card" id="state-info" aria-live="polite"></div>
   <p class="legend">Возврат из <code>reviewing</code> в <code>implementing</code> — не больше двух автоматических циклов. Открытый PR ≠ <code>completed</code>.</p>
 </section>
 
 <section id="roles" data-title="Роли">
   <h2>Роли</h2>
+  <p class="sub">Кто кому что передаёт. Пунктир — то, что ещё не автоматизировано или идёт в обход разработчика.</p>
+  <div class="dia-wrap"><svg class="dia" viewBox="0 0 920 315" role="img" aria-label="Передача работы: Product Owner ставит цель Planner, Planner передаёт план Developer, Developer — diff и логи Reviewer; Reviewer получает исходную постановку напрямую, возвращает замечания Developer и передаёт итог Product Owner. Orchestrator не реализован.">
+    <g class="pl"><rect x="170" y="8" width="640" height="38" rx="8"/><text x="490" y="32" text-anchor="middle">Orchestrator — не реализован: передачу между ролями сейчас делаете вы</text></g>
+    <g class="fin"><rect x="15" y="124" width="140" height="52" rx="10"/><text x="85" y="145" text-anchor="middle" class="b">Product Owner</text><text x="85" y="164" text-anchor="middle" class="muted">вы</text></g>
+    <g class="main"><rect x="220" y="124" width="160" height="52" rx="10"/><text x="300" y="145" text-anchor="middle" class="b">Planner / Architect</text><text x="300" y="164" text-anchor="middle" class="muted">Claude или Codex</text></g>
+    <g class="main"><rect x="460" y="124" width="150" height="52" rx="10"/><text x="535" y="145" text-anchor="middle" class="b">Developer</text><text x="535" y="164" text-anchor="middle" class="muted">обычно Claude Code</text></g>
+    <g class="main"><rect x="685" y="124" width="190" height="52" rx="10"/><text x="780" y="145" text-anchor="middle" class="b">Independent Reviewer</text><text x="780" y="164" text-anchor="middle" class="muted">обычно Codex · QA ↔ CI</text></g>
+    <path class="e" d="M158 150 L217 150" marker-end="url(#ah)"/><text x="187" y="141" text-anchor="middle" class="lbl">цель</text>
+    <path class="e" d="M383 150 L457 150" marker-end="url(#ah)"/><text x="420" y="141" text-anchor="middle" class="lbl">план,</text><text x="420" y="168" text-anchor="middle" class="lbl">критерии</text>
+    <path class="e" d="M613 150 L682 150" marker-end="url(#ah)"/><text x="647" y="141" text-anchor="middle" class="lbl">diff,</text><text x="647" y="168" text-anchor="middle" class="lbl">логи</text>
+    <path class="e dash" d="M300 121 C380 62,700 62,775 121" marker-end="url(#ah)"/>
+    <text x="537" y="70" text-anchor="middle" class="lbl">исходная постановка — не самоотчёт разработчика</text>
+    <path class="e" d="M740 179 C700 224,600 224,560 179" marker-end="url(#ah)"/><text x="650" y="203" text-anchor="middle" class="lbl">замечания</text>
+    <path class="e okline" d="M800 179 C770 300,110 300,85 179" marker-end="url(#ah-ok)"/>
+    <text x="445" y="292" text-anchor="middle" class="lbl">result.md, сводка, презентация → ваше решение о merge и deploy</text>
+  </svg></div>
   <div class="grid">
     <div class="card"><h3>Product Owner — вы</h3><p>Ставите цель, утверждаете продуктовые и архитектурные решения, решаете споры агентов, разрешаете merge и deploy.</p></div>
     <div class="card"><h3>Planner / Architect</h3><p>Claude или Codex. План, acceptance criteria, Documentation Impact, открытые неопределённости.</p></div>
@@ -122,7 +226,25 @@ footer{color:var(--muted);font-size:.85rem;padding:20px 16px 40px}
 <section id="threads" data-title="Треды">
   <h2>Обсуждения: отдельные треды → общий файл</h2>
   <p>Каждый смысловой вопрос задачи — отдельный файл в <code>discussion/threads/</code>. Файл <code>discussion/00_all.md</code> собирается скриптом, руками его не правят. CI проверяет, что сборка не устарела.</p>
-  <p class="legend">Пример ниже — <b>синтетический</b>: имитация на вымышленной задаче, не реальный вывод скрипта.</p>
+  <div class="dia-wrap"><svg class="dia" id="tdia" viewBox="0 0 920 205" role="img" aria-label="Треды собираются скриптом build_discussions.py в 00_all.md; CI в режиме --check проверяет, что сборка совпадает с тредами">
+    <text x="20" y="36" class="mono muted">discussion/threads/</text>
+    <g><rect x="20" y="46" width="210" height="34" rx="8"/><text x="125" y="67" text-anchor="middle" class="mono">01_storage-choice.md</text></g>
+    <g id="t-f2"><rect x="20" y="92" width="210" height="34" rx="8"/><text x="125" y="113" text-anchor="middle" class="mono">02_retry-policy.md</text></g>
+    <g><rect x="20" y="138" width="210" height="34" rx="8"/><text x="125" y="159" text-anchor="middle" class="mono">…</text></g>
+    <path class="e" d="M233 63 L297 104" marker-end="url(#ah)"/>
+    <path class="e" d="M233 109 L297 109" marker-end="url(#ah)"/>
+    <path class="e" d="M233 155 L297 114" marker-end="url(#ah)"/>
+    <g class="main"><rect x="300" y="89" width="250" height="40" rx="8"/><text x="425" y="114" text-anchor="middle" class="mono">build_discussions.py --write</text></g>
+    <path class="e" id="t-e2" d="M553 109 L597 109" marker-end="url(#ah)"/>
+    <g id="t-out" class="fin"><rect x="600" y="89" width="120" height="40" rx="8"/><text x="660" y="114" text-anchor="middle" class="mono">00_all.md</text></g>
+    <text x="660" y="148" text-anchor="middle" class="lbl">руками не правят</text>
+    <path class="e" d="M723 109 L767 109" marker-end="url(#ah)"/>
+    <g id="t-ci" class="fin"><rect x="770" y="89" width="135" height="40" rx="8"/><text x="837" y="114" text-anchor="middle" class="mono">CI: --check</text></g>
+    <text x="837" y="148" text-anchor="middle" class="b" id="t-ci-s">✓ актуально</text>
+    <path class="e dash" d="M232 52 C450 30,760 30,837 86" marker-end="url(#ah)"/>
+    <text x="540" y="22" text-anchor="middle" class="lbl">--check: совпадает ли 00_all.md со свежей сборкой тредов?</text>
+  </svg></div>
+  <p class="legend">Пример ниже — <b>синтетический</b>: имитация на вымышленной задаче, не реальный вывод скрипта. Нажмите кнопку под примером — схема покажет, что поймает CI.</p>
   <div class="grid">
     <div><h3>threads/</h3><pre id="src"></pre></div>
     <div><h3>00_all.md (собран)</h3><pre id="out"></pre></div>
@@ -166,22 +288,23 @@ python3 scripts/agent-team/build_discussions.py --check</pre></div>
       <tr><td>#3 — 43767682324</td><td><code>f52f994</code> после правок Claude</td><td>success</td></tr>
       <tr><td>#8 — 43768679872</td><td><code>c46d495</code> правило о презентации</td><td>success</td></tr>
     </tbody></table></div>
-  <p class="legend">Все 8 запусков на ветке до этого черновика зелёные. Запуск на коммите с этой презентацией смотрите в PR.</p></div>
-  <div class="card"><h3>Шаги</h3><ul class="steps" id="steps"></ul></div>
+  <p class="legend">Все 8 запусков на ветке до этого черновика зелёные. <span class="outcome">Итог: проверки, включая сборку preview, прошли на финальном head <code>8626a11</code> (GitHub Actions и Cloudflare Pages).</span></p></div>
+  <div class="card"><h3>Шаги</h3><div class="tl" id="tl" aria-hidden="true"></div><p class="legend">Зелёные — закрыты по плану; жёлтые «PO» — закрыты решением Product Owner без отдельной проверки другим агентом.</p><ul class="steps" id="steps"></ul></div>
 </section>
 
 <section id="decide" data-title="Ваши решения">
-  <h2>Что нужно от вас</h2>
+  <h2>Что нужно было от вас</h2>
+  <p class="sub">Снимок на момент ревью PR #10. Зелёным — чем закончилось.</p>
   <div class="grid">
     <div class="card warn"><span class="tag">подтвердить</span><h3>Два decision-файла</h3><p><code>collaboration/decisions/0001-portable-history.md</code> и <code>orchestration/decisions/0001-documentation-gate.md</code> написаны как «согласовано с Product Owner». Проверьте, что это действительно ваши решения.</p></div>
-    <div class="card warn"><span class="tag">дождаться</span><h3>S6 и S7</h3><p>Codex должен повторно проверить актуальный head PR и эту презентацию. Агенты пока сами друг друга не видят: попросите Codex об этом в его сессии.</p></div>
-    <div class="card"><span class="tag">при merge</span><h3>Squash and merge</h3><p>В ветке около 50 мелких коммитов. Squash оставит в master одну понятную запись.</p></div>
+    <div class="card warn"><span class="tag">дождаться</span><h3>S6 и S7</h3><p>Codex должен повторно проверить актуальный head PR и эту презентацию. Агенты пока сами друг друга не видят: попросите Codex об этом в его сессии.</p><span class="outcome">Итог: повторное ревью Codex не запускалось; S6 и S7 приняли вы.</span></div>
+    <div class="card"><span class="tag">при merge</span><h3>Squash and merge</h3><p>В ветке около 50 мелких коммитов. Squash оставит в master одну понятную запись.</p><span class="outcome">Итог: PR #10 влит merge-коммитом <code>57daf2b</code>.</span></div>
     <div class="card"><h3>Компромисс: презентации</h3><p>Обязательная презентация для нетривиальных задач удобна для приёмки, но добавляет работу к каждой такой задаче и блокирует <code>ready-for-human</code>, пока её нет. Если окажется тяжело, порог «нетривиальности» можно поднять.</p></div>
   </div>
 </section>
 </main>
 
-<footer>Черновик: Claude Code, 2026-11-15. Только синтетические примеры; реальных записей дневника, секретов и идентификаторов здесь нет. Открывается локально, без сервера и внешних ресурсов. Публикуется только с разрешения Product Owner.</footer>
+<footer>Черновик: Claude Code, 2026-11-15; принят Product Owner 2026-11-16. Схемы и отметки об итоге: Claude Code, TASK-0007, 2026-12-07. Только синтетические примеры; реальных записей дневника, секретов и идентификаторов здесь нет. Открывается локально, без сервера и внешних ресурсов. Публикуется только с разрешения Product Owner.</footer>
 
 <script>
 (function(){
@@ -222,6 +345,7 @@ python3 scripts/agent-team/build_discussions.py --check</pre></div>
     document.getElementById('ba-body').innerHTML=rows.map(function(r){
       return '<tr><td>'+r[0]+'</td><td>'+(mode==='after'?r[2]:r[1])+'</td></tr>';}).join('');
     [].forEach.call(document.querySelectorAll('[data-mode]'),function(b){b.setAttribute('aria-pressed',b.dataset.mode===mode)});
+    document.getElementById('ba-before').hidden=mode!=='before';document.getElementById('ba-after').hidden=mode!=='after';
   }
   [].forEach.call(document.querySelectorAll('[data-mode]'),function(b){b.onclick=function(){mode=b.dataset.mode;renderBA()}});
   renderBA();
@@ -235,17 +359,51 @@ python3 scripts/agent-team/build_discussions.py --check</pre></div>
     'reviewing':['Независимое ревью, CI и проверка документации. Положительная оценка LLM не перекрывает упавший CI.',['implementing','blocked','ready-for-human']],
     'blocked':['Ошибка или зависимость, которую автоматика не разрешит.',['ready','implementing']],
     'needs-human':['Нужен ваш выбор по существенному вопросу.',['planning','implementing']],
-    'ready-for-human':['Критерии выполнены, PR, сводка и презентация готовы. TASK-0001 ещё не здесь: ждёт S6 и S7.',['completed']],
-    'completed':['Результат принят, папка перенесена в completed/. Дальше не меняется молча.',[]]
+    'ready-for-human':['Критерии выполнены, PR, сводка и презентация готовы. TASK-0001 прошла это состояние: S6 и S7 принял Product Owner.',['completed']],
+    'completed':['Результат принят, папка перенесена в completed/. Дальше не меняется молча — эти схемы добавлены явно, в TASK-0007.',[]]
   };
-  var cur='reviewing',box=document.getElementById('states');
-  Object.keys(S).forEach(function(k){var b=document.createElement('button');b.type='button';b.textContent=k;b.dataset.k=k;b.onclick=function(){cur=k;renderS()};box.appendChild(b)});
-  function renderS(){
+  var NS='http://www.w3.org/2000/svg',sm=document.getElementById('sm');
+  function el(tag,attrs,text){var e=document.createElementNS(NS,tag);for(var a in attrs)e.setAttribute(a,attrs[a]);if(text!=null)e.textContent=text;return e}
+  var NP={'draft':[70,110],'ready':[200,110],'planning':[340,110],'implementing':[500,110],'reviewing':[660,110],
+    'ready-for-human':[830,110],'needs-human':[340,260],'blocked':[580,260],'completed':[830,260]};
+  var KIND={'needs-human':'side','blocked':'side','completed':'fin'},NH=36;
+  function nw(k){return Math.round(k.length*7.8+26)}
+  // hand-routed edges; others are straight lines between box borders
+  var CUSTOM={
+    'ready>implementing':['M212 92 C262 22,438 22,488 92',[350,30,'минуя planning']],
+    'reviewing>implementing':['M648 92 C626 50,546 50,524 92',[586,44,'≤ 2 авто-цикла']],
+    'planning>needs-human':['M330 128 L330 242'],
+    'needs-human>planning':['M352 242 L352 128'],
+    'blocked>ready':['M556 278 C470 348,214 342,204 128']
+  };
+  function clip(k,dx,dy){var p=NP[k],w=nw(k)/2+3,h=NH/2+3,t=Math.min(dx?w/Math.abs(dx):1e9,dy?h/Math.abs(dy):1e9);return [p[0]+dx*t,p[1]+dy*t]}
+  var edges=[],nodes={};
+  Object.keys(S).forEach(function(a){S[a][1].forEach(function(b){
+    var key=a+'>'+b,c=CUSTOM[key],d;
+    if(c)d=c[0];else{var A=NP[a],B=NP[b],p=clip(a,B[0]-A[0],B[1]-A[1]),q=clip(b,A[0]-B[0],A[1]-B[1]);d='M'+p[0].toFixed(1)+' '+p[1].toFixed(1)+' L'+q[0].toFixed(1)+' '+q[1].toFixed(1)}
+    var path=el('path',{'class':'e',d:d,'marker-end':'url(#ah)'});path.dataset.from=a;sm.appendChild(path);edges.push(path);
+    if(c&&c[1]){var t=el('text',{x:c[1][0],y:c[1][1],'text-anchor':'middle','class':'lbl'},c[1][2]);t.dataset.from=a;sm.appendChild(t);edges.push(t)}
+  })});
+  Object.keys(NP).forEach(function(k){
+    var p=NP[k],w=nw(k),g=el('g',{'class':'n '+(KIND[k]||'main'),tabindex:'0',role:'button','aria-label':'Состояние '+k});
+    g.appendChild(el('rect',{x:p[0]-w/2,y:p[1]-NH/2,width:w,height:NH,rx:8}));
+    g.appendChild(el('text',{x:p[0],y:p[1]+4.5,'text-anchor':'middle','class':'mono'},k));
+    g.onclick=function(){cur=k;renderS()};
+    g.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();cur=k;renderS()}};
+    sm.appendChild(g);nodes[k]=g;
+  });
+  sm.appendChild(el('text',{x:830,y:300,'text-anchor':'middle','class':'pin'},'▲ TASK-0001 (итог)'));
+  sm.appendChild(el('text',{x:680,y:150,'class':'lbl'},'△ TASK-0001 в снимке'));
+  var cur='completed';
+  function renderS(init){
     var nx=S[cur][1];
-    [].forEach.call(box.children,function(b){b.setAttribute('aria-pressed',b.dataset.k===cur);b.classList.toggle('next',nx.indexOf(b.dataset.k)>=0)});
-    document.getElementById('state-info').innerHTML='<h3>'+cur+(cur==='reviewing'?' — здесь сейчас TASK-0001':'')+'</h3><p>'+S[cur][0]+'</p><p class="legend">Дальше: '+(nx.length?nx.join(', '):'—')+'</p>';
+    sm.classList.toggle('focus',!init);
+    Object.keys(nodes).forEach(function(k){nodes[k].classList.toggle('sel',k===cur);nodes[k].classList.toggle('nx',nx.indexOf(k)>=0);nodes[k].setAttribute('aria-pressed',k===cur)});
+    edges.forEach(function(e){var on=e.dataset.from===cur;e.classList.toggle('out',on);if(e.tagName==='path')e.setAttribute('marker-end',on?'url(#ah-acc)':'url(#ah)')});
+    var where=cur==='completed'?' — здесь TASK-0001 (итог)':cur==='reviewing'?' — здесь была TASK-0001 на момент снимка':'';
+    document.getElementById('state-info').innerHTML='<h3>'+cur+where+'</h3><p>'+S[cur][0]+'</p><p class="legend">Дальше: '+(nx.length?nx.join(', '):'—')+'</p>';
   }
-  renderS();
+  renderS(true);
 
   // threads demo (synthetic)
   var threads={'01_storage-choice.md':'# 01 — Выбор хранилища (пример)\n**Состояние:** resolved\n...\n**Решение:** [принято] вариант B','02_retry-policy.md':'# 02 — Политика повторов (пример)\n**Состояние:** in_discussion\n...'};
@@ -256,6 +414,10 @@ python3 scripts/agent-team/build_discussions.py --check</pre></div>
     document.getElementById('out').textContent=built;
     var ok=built===bundle();
     var c=document.getElementById('check');c.textContent='--check: '+(ok?'OK, сборка актуальна':'FAIL, 00_all.md устарел — нужен --write');c.style.color=ok?'var(--ok)':'var(--warn)';
+    ['t-out','t-ci'].forEach(function(id){var g=document.getElementById(id);g.setAttribute('class',ok?'fin':'side')});
+    document.getElementById('t-f2').setAttribute('class',ok?'':'pl');
+    var e2=document.getElementById('t-e2');e2.setAttribute('class',ok?'e':'e bad');e2.setAttribute('marker-end',ok?'url(#ah)':'url(#ah-warn)');
+    var st=document.getElementById('t-ci-s');st.textContent=ok?'✓ актуально':'✕ FAIL: устарел';st.style.fill=ok?'var(--ok)':'var(--warn)';
   }
   built=bundle();renderT();
   var stale=document.getElementById('stale');
@@ -267,17 +429,20 @@ python3 scripts/agent-team/build_discussions.py --check</pre></div>
 
   // steps
   var steps=[
-    [1,'S1 — каркас docs/agent-team/','ChatGPT · проверяет Claude'],
-    [1,'S2 — lifecycle, переносимые задачи, Documentation Impact','ChatGPT · проверяет Claude'],
-    [1,'S3 — треды и сборка 00_all.md','ChatGPT · проверяют CI и Claude'],
-    [1,'S4 — AGENTS.md, CLAUDE.md, шаблоны GitHub, PR','ChatGPT · проверяет Claude'],
+    [1,'S1 — каркас docs/agent-team/','ChatGPT · проверяет Claude · время закрытия не зафиксировано'],
+    [1,'S2 — lifecycle, переносимые задачи, Documentation Impact','ChatGPT · проверяет Claude · время закрытия не зафиксировано'],
+    [1,'S3 — треды и сборка 00_all.md','ChatGPT · проверяют CI и Claude · время закрытия не зафиксировано'],
+    [1,'S4 — AGENTS.md, CLAUDE.md, шаблоны GitHub, PR','ChatGPT · проверяет Claude · время закрытия не зафиксировано'],
     [1,'S5 — ревью Claude и исправления','закрыт 2026-11-15T23:09:15+01:00'],
-    [0,'S6 — повторное ревью актуального head','Codex · ожидается'],
-    [0,'S7 — презентация (этот файл)','черновик Claude · ждёт проверки другим агентом и вами'],
-    [0,'S8 — итоговая сводка и решение о merge','ChatGPT и вы · после S6 и S7']
+    [2,'S6 — повторное ревью актуального head','закрыт 2026-11-16T00:34:30+01:00 · без отдельного ревью Codex: Product Owner принял PR'],
+    [2,'S7 — презентация (этот файл)','закрыт 2026-11-16T00:34:30+01:00 · без проверки другим агентом: приняла Product Owner'],
+    [1,'S8 — публикация HTML-preview и проверка ссылки','закрыт 2026-11-16T00:34:30+01:00 · Product Owner подтвердил, что ссылка открывается'],
+    [1,'S9 — итог, документация и решение о merge','PR #10 смёрджен 2026-11-16T00:24:51+01:00 (merge commit 57daf2b)']
   ];
+  document.getElementById('tl').innerHTML=steps.map(function(s,i){
+    return '<div class="'+(s[0]===2?'done po':'done')+'" title="'+s[1]+'"><i>'+(s[0]===2?'PO':'✓')+'</i>S'+(i+1)+'</div>';}).join('');
   document.getElementById('steps').innerHTML=steps.map(function(s){
-    return '<li class="'+(s[0]?'done':'')+'"><span class="box">'+(s[0]?'✓':'')+'</span><div>'+s[1]+'<small>'+s[2]+'</small></div></li>';}).join('');
+    return '<li class="done"><span class="box"'+(s[0]===2?' style="background:var(--plan);border-color:var(--plan)"':'')+'>'+(s[0]===2?'!':'✓')+'</span><div>'+s[1]+'<small>'+s[2]+'</small></div></li>';}).join('');
 })();
 </script>
 </body>
