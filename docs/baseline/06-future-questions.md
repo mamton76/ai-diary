@@ -229,11 +229,11 @@
 
 ### Что уже решено сейчас
 
-Для E0–E2 export — это сами canonical-файлы в Drive плюс документ «как читать свои данные без приложения» (DATA-010).
+Для E0–E2 export — это сами canonical-файлы в Drive плюс документ «как читать свои данные без приложения» (DATA-010). Для будущей кнопки «Скачать архив» использовать общий/совместимый формат самостоятельного ZIP управляемых canonical данных, согласованный для backup MVP в [FQ-08/SQ-07](AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md); пользовательский export вне управляемого хранилища не регулируется retention. Функция скачивания остаётся Later.
 
 ### Что потребуется решить позже
 
-- состав архива: entries, revisions, assets, provenance, manifest и formatVersion; нужны ли технические данные;
+- точный состав/представление экспортного архива с учётом уже принятого общего ZIP формата (entries, revisions, managed assets, provenance, manifest и formatVersion); возможные export-specific дополнения, не новый несовместимый формат;
 - консистентный снимок на один момент, без частично опубликованного состояния (см. 08-save-recovery);
 - переиспользование кода restore test из AQ-OPS-003.
 

@@ -15,13 +15,13 @@
 
 ## Цель и границы
 
-Согласовать продуктовые требования к настройкам хранения резервных копий (backup retention), включая параметры и значения по умолчанию, до начала записи backend в реальный дневник. Частота создания backup — отдельный параметр, который следует обсудить отдельно от retention. Значения не считаются принятыми заранее.
+Согласовать продуктовые требования к настройкам хранения резервных копий (backup retention), включая параметры и значения по умолчанию, до начала записи backend в реальный дневник. Согласованные параметры: N последних пригодных копий (default 7, min 1, без срока в днях), отдельная частота, полный самостоятельно восстанавливаемый ZIP для MVP.
 
 Это задача по требованиям, а не реализация механизма backup/restore, GC или physical cleanup. Не запускать работу автоматически при смене статуса: начало обсуждения/исполнения — по отдельной команде Product Owner.
 
 ## Канонический контекст
 
-- [Принятое решение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — согласовано Product Owner 2026-12-06, уточнения и ручное управление backup явно подтверждены 2026-12-07.
+- [Принятое решение FQ-08/SQ-07](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/07_SQ-07_backup-retention/00_thread.md) — согласовано Product Owner 2026-12-06, уточнения, ручное управление, пересмотр на N пригодных копий и полный ZIP явно подтверждены 2026-12-07.
 - [Живой план, §1 и §2](../../../../plan.md).
 - [Functional Spec, FQ-08](../../../../baseline/AI-Diary-Functional-Spec-v0.1.md#14-открытые-системные-вопросы) и [канонический тред](../../../../baseline/AI-Diary-Functional-Spec-v0.1.threads/04_FQ-08_discard-uploads/00_thread.md), включая SQ-03, SQ-04 и SQ-05.
 - [AQ-OPS-003: восстановление по команде](../../../../baseline/04-open-questions.threads/38_AQ-OPS-003_backup-restore-test/00_thread.md).
@@ -40,13 +40,13 @@
 - [x] **S3 — Перенести принятые решения в canonical FQ-08 thread и связанные source-документы**
   - **Исполнитель:** planner
   - **Проверяет:** независимый reviewer
-  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. [Review Claude](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6210722584) получено; основные замечания приняты в [повторном review](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6211655632); оставшиеся замечания приняты в [финальном review](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6217405534); добавлено новое подтверждённое требование ручного управления backup, ожидается его review.
+  - **Результат:** [PR #19](https://github.com/mamton76/ai-diary/pull/19), [result.md](result.md) со сводкой и ссылками; план обновлён. [Review Claude](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6210722584) получено; основные замечания приняты в [повторном review](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6211655632); оставшиеся замечания приняты в [финальном review](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6217405534); добавлено новое подтверждённое требование ручного управления backup, [review ручного управления](https://github.com/mamton76/ai-diary/pull/19#pullrequestreview-6217795821) подтвердило исправления. N/ZIP и согласованные уточнения внесены, их независимое review ожидается.
 - [ ] **S4 — Приёмка Product Owner**
   - **Результат:** согласованный итог; merge только по отдельному разрешению.
 
 ## Acceptance criteria
 
-- [x] Согласованы срок хранения backup, параметры настройки и значения по умолчанию; отдельно записано решение или открытый вопрос по частоте создания backup.
+- [x] Согласованы N последних пригодных управляемых backup (default 7, min 1, без срока в днях), отдельная частота, полный самостоятельно восстанавливаемый ZIP и безопасная ротация после validation.
 - [x] Определено, как retention относится к backup, содержащим удалённый контент, без обещания немедленного удаления независимых копий, если оно технически не доказано.
 - [x] Принятые решения отражены в каноническом FQ-08 discussion thread, соответствующих source-документах и плане; не закрыты заодно иные оставшиеся части FQ-08.
 - [ ] Documentation Impact проверен; независимый review подтверждает согласованность с существующими решениями; result.md содержит итоги и нерешённые вопросы.
@@ -54,8 +54,8 @@
 
 ## Documentation Impact
 
-**Документы для проверки:** Functional Spec и FQ-08 thread/index, baseline inventory и product baseline, Screens Spec (настройки при наличии), 07/08 (последствия для формата/Save/recovery), architecture и docs/plan.md. AQ-OPS-003 учитывать как действующее решение, не переоткрывать без согласования.
-**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, architecture, plan, историческая пометка в `scripts/abacus/01_File_Storage_Structure.md` и result.md. Review Claude получено 2026-12-06; правки и согласованные уточнения внесены; повторная проверка ожидается.
+**Документы для проверки:** Functional Spec и FQ-08 thread/index, baseline inventory и product baseline, Screens Spec (настройки при наличии), 07/08 (последствия для формата/Save/recovery), architecture, 06/FQ-EXPORT-001 (общий ZIP формат) и docs/plan.md. AQ-OPS-003 учитывать как действующее решение, не переоткрывать без согласования.
+**Изменения:** canonical SQ-07 и index, Functional/Screens Specs, baseline и inventory, 07/08, 06/FQ-EXPORT-001, architecture, plan, историческая пометка в `scripts/abacus/01_File_Storage_Structure.md` и result.md. Review Claude получено 2026-12-06; правки и согласованные уточнения внесены; повторная проверка ожидается.
 
 ## Безопасность / запрещённые действия
 
@@ -63,4 +63,4 @@
 
 ## Открытые вопросы
 
-Продуктовые решения по scope задачи согласованы. Технические параметры реализации (формат backup, порядок публикации/валидации, expiry, точный physical cleanup и безопасный restore) не утверждены и не выполнялись. Ожидается повторное независимое review документации и приёмка Product Owner. Технические остатки включают full/incremental и дедупликацию, storage quota (ST-11), точные пределы retention и предупреждения о нехватке квоты; физический протокол ручного удаления, race/partial failure.
+Продуктовые решения по scope задачи согласованы (N и полный ZIP, не цепочка диффов). Технические параметры реализации (точный ZIP layout/manifest, streaming, тайм-ауты/возобновление, размеры файлов, crash-safe публикация/валидация/ротация, cleanup только заведомо неудачных архивов, повторная проверка защиты и обработка Drive Trash, безопасный restore) не выполнены. Storage quota (ST-11), верхняя граница N, предупреждения и failure behavior, concurrency/partial failure и фактическое освобождение квоты остаются технической проработкой. Dedup/incremental — возможные будущие оптимизации, не требования MVP. Ожидается независимое review документации и приёмка Product Owner.
