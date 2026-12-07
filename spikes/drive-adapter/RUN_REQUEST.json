@@ -1,0 +1,9 @@
+{
+  "purpose": "S7 run 7: targeted rerun on the final SHA after the final S7 review (P2): ST-02, ST-02b, ST-03, ST-05b, ST-06, ST-06b, ST-06c, ST-12, ST-11 and the new ST-13 recovery probes (same-ID recreate after permanent delete, trash visibility/restore)",
+  "authorized_by": "Product Owner, 2026-12-07 (chat with Claude: targeted run approved; isolated test Drive, synthetic data, scope drive.file only)",
+  "reviewed_code_sha": "05e8f71",
+  "only": ["ST02", "ST02b", "ST03", "ST05b", "ST06", "ST06b", "ST06c", "ST12", "ST11", "ST13"],
+  "st01_rounds": 1000,
+  "st01_writers": 8,
+  "st11_saves": 30
+}

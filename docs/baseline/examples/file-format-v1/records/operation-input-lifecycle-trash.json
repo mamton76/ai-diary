@@ -1,0 +1,10 @@
+{
+  "formatVersion": "1.0.0-draft.1",
+  "schema": "operation-input",
+  "operationId": "op_trash_demo",
+  "kind": "TRASH",
+  "entryId": "entry_demo",
+  "baseStateId": "state_after",
+  "expectedLifecycle": "ACTIVE",
+  "mutationEpoch": 3
+}

@@ -25,6 +25,7 @@
   "draftCursor": {
     "path": "entries/2026/11/2026-11-15__entry_digest_demo/draft/slots/000001/DRAFT.json",
     "provider": "google_drive",
-    "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000001"
+    "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000001",
+    "maxEpoch": 0
   }
 }

@@ -1,0 +1,14 @@
+{
+  "formatVersion": "1.0.0-draft.1",
+  "schema": "operation-input",
+  "operationId": "op_tag_merge_demo",
+  "kind": "TAG_MERGE",
+  "baseCatalogVersion": "cat_2",
+  "tagId": "tag_old_ride",
+  "name": null,
+  "aliases": null,
+  "typeId": null,
+  "color": null,
+  "mergeIntoTagId": "tag_bike",
+  "normalizationVersion": "tag-normalization-v1"
+}

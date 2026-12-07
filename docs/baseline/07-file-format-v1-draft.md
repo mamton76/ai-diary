@@ -91,7 +91,7 @@ AI-Diary/
 - ENTRY.json, entry.md, draft/DRAFT.json, draft/entry.md и tags.json по удобным стабильным путям — **materialized views**, которые можно восстановить из опубликованных snapshots;
 - application repository всегда читает согласованный префикс публикаций, даже если materialized views ещё обновляются;
 - **[П, TASK-0002]** автосейв Draft **не** идёт через общую цепочку: у каждой записи своя цепочка create-once слотов `draft/slots/NNNNNN/` (§5.1). Общая цепочка публикует только Create, Save, Apply, Restore, AI commit, Discard Draft, lifecycle, каталог, CaptureItem, внешние изменения и checkpoint;
-- **[П, TASK-0002]** каждые N публикаций (стартовое значение N — 1000, уточняется по метрикам OPS-008) публикуется checkpoint: полная карта ресурсов на sequence N и binding следующего слота. Checkpoint описывает состояние **после** публикации с sequence N и ссылается на неё по hash (`publicationRef`) и на binding слота N+1; сам checkpoint записывается create-once в `_system/checkpoints/` и затем отмечается в цепочке более поздней публикацией вида CHECKPOINT — для аудита, без обратной ссылки по hash из публикации N (иначе цикл hash). Холодный старт без кеша: взять checkpoint с наибольшим N, проверить, что публикация N существует и её hash совпадает с `publicationRef`, а все `resources` разрешаются по hash; затем replay от слота N+1 по `nextSlot` до хвоста. Не прошедший проверку checkpoint игнорируется, берётся предыдущий, в крайнем случае — genesis. Старые commit records не удаляются;
+- **[П, TASK-0002; N уточнён TASK-0005]** каждые N публикаций (**N = 50** — решение Product Owner D3 от 2026-12-06 по метрикам spike; при 1000 холодный старт без checkpoint занимал бы минуты) публикуется checkpoint: полная карта ресурсов на sequence N и binding следующего слота. Checkpoint описывает состояние **после** публикации с sequence N и ссылается на неё по hash (`publicationRef`) и на binding слота N+1; сам checkpoint записывается create-once в `_system/checkpoints/` и затем отмечается в цепочке более поздней публикацией вида CHECKPOINT — без обратной ссылки по hash из публикации N (иначе цикл hash). **[П, TASK-0005]** Отметка обязательна: checkpoint принимается только если в hash-цепочке есть его отметка с hash файла checkpoint; неотмеченный или с другим hash игнорируется (иначе подделанный checkpoint с верной ссылкой на публикацию N принимался бы). Сбой при создании checkpoint или отметки не меняет исход команды, ради которой он создавался. Холодный старт без кеша: взять checkpoint с наибольшим N, проверить, что публикация N существует и её hash совпадает с `publicationRef`, а все `resources` разрешаются по hash; затем replay от слота N+1 по `nextSlot` до хвоста. Не прошедший проверку checkpoint игнорируется, берётся предыдущий, в крайнем случае — genesis. Старые commit records не удаляются;
 - standalone reader также должен учитывать commit chain. Просто открыть entry.md можно для чтения текста, но он может отставать от последней публикации.
 - **[Д, 16.11.2026]** Удобная копия `entry.md` (и `draft/entry.md`) начинается с YAML-шапки: заголовок, дата и время события, пояс, теги текущими названиями; затем текст. `revisions/<id>/text.md` остаётся чистым текстом Revision; хеши и сравнение NO_CHANGE считаются по нему ([07/Q-02](07-file-format-v1-draft.threads/02_readable-entry-md/00_thread.md)).
 
@@ -128,7 +128,7 @@ Entry state описывает identity и lifecycle, а содержимое б
 | currentRevisionRef | FileRef либо null |
 | committedUpdatedAt | Последний content commit; null до него; autosave не меняет |
 | origin | `{kind: USER \| SYNTHETIC, syntheticType}`; у синтетической записи обязателен тип, например `digest` (AI-19, AI-034); задаётся при создании и не меняется |
-| draftCursor | Binding слота цепочки Draft, с которого читается текущий Draft (§5.1); заменяет прежний draftRef |
+| draftCursor | Binding слота цепочки Draft, с которого читается текущий Draft (§5.1), и `maxEpoch` — наибольшая эпоха, встреченная в цепочке до курсора (0, если не было); заменяет прежний draftRef |
 | pendingOperationId | Текущая незавершённая commit-операция либо null |
 | provenanceRefs | Raw/source references; не редактируются обычным Entry editor |
 
@@ -191,11 +191,22 @@ tagIds Draft могут ссылаться на pendingTags того же Draft.
 
 1. подготовить `draft/slots/NNNNNN/entry.md`, затем `DRAFT.json` со ссылкой на него по hash и с `nextSlot` — binding следующего слота;
 2. create-once `DRAFT.json` по заранее выделенному file ID, как в общей цепочке (08 §2.1): два конкурирующих автосейва одной записи не могут занять один слот;
-3. текущий Draft — последний существующий слот, если идти от `draftCursor` Entry state по `nextSlot`.
+3. текущий Draft — последний **действительный снимок**, если идти от `draftCursor` Entry state по `nextSlot` (маркеры и устаревшие слоты пропускаются — правило ниже).
 
 Entry state при автосейве не меняется; committedUpdatedAt/currentRevisionId остаются прежними. Save, Apply и Discard «потребляют» конкретный слот в общей публикации: `draftCursor` переносится на `nextSlot` потреблённого Draft, поэтому он перестаёт быть текущим. Слот, записанный после этого с устаревшим baseRevisionId или mutationEpoch, — конфликт, а не новый Draft поверх Save. Ownership/epoch проверяется при записи каждого слота.
 
 Почему так: при общей цепочке каждый сброс автосейва — отдельный create в Drive, сериализованный со всеми изменениями дневника. Это тысячи мелких commit-файлов, задержка Drive API на каждом автосейве и конкуренция разных записей за один слот. Проверяется adapter spike и метриками OPS-008.
+
+**[П, подтверждено spike TASK-0005]** Граница между старыми и новыми автосейвами задаётся **маркерами в самой цепочке Draft**, а не номером слота, записанным в общей публикации (у цепочек нет общего порядка, а внутри цепочки Draft порядок задаёт create-once):
+
+- при захвате записи (LEASE) новый владелец пишет в цепочку Draft маркер `{marker: LEASE, epoch}`. Слот старой эпохи действителен, если стоит до маркера новой; после — устаревший. Старая сессия, увидев маркер впереди, получает Conflict и не пишет: подтверждённый автосейв не теряется молча;
+- после зафиксированного Save в цепочку пишется маркер `{marker: SAVED, rev}`. Снимок, записанный во время Save (до маркера) с baseRevisionId предыдущей ревизии, **явно перебазируется** на новую ревизию — набранный текст не теряется. Снимок на старой базе после маркера — Conflict («сохранено, перечитайте»);
+- если процесс умер, не записав маркер, его пишет следующий автосейв или Save этой эпохи; `draftCursor` несёт наибольшую эпоху, встреченную до него, чтобы устаревание сохранялось после Save;
+- автосейв проверяет маркеры и после обхода цепочки Draft перечитывает общее состояние: если ревизия сменилась, проверка повторяется.
+
+**Формат [П, TASK-0005 по ревью S7].** Слот цепочки Draft — либо снимок `draft`, либо запись `draft-marker` (`$defs.draftMarker` в [core-record.schema.json](schemas/file-format-v1/core-record.schema.json)): `marker` = LEASE | SAVED, `mutationEpoch`, `revisionId` (обязателен для SAVED, null для LEASE), `writtenAt`, `nextSlot`; содержимого снимка в маркере нет. Курсор — `$defs.draftCursor` с обязательным `maxEpoch`. **Правило текущего Draft:** идти от курсора; маркер SAVED только запоминает свою ревизию; любой другой слот с `mutationEpoch` меньше наибольшей уже встреченной эпохи (начиная с `draftCursor.maxEpoch`) устарел; маркер LEASE поднимает эту эпоху; снимок годится, если его `baseRevisionId` — текущая ревизия, либо предыдущая, а маркер SAVED текущей ещё не встречен; текущий Draft — последний годный снимок. Сценарии правила — [draft-chain-cases.json](examples/file-format-v1/draft-chain-cases.json); пример Save содержит маркер SAVED после публикации; всё проверяется `tools/format-check/check_format.py`. Формат JSON Python-spike (поля `epoch`, `baseRev`) — упрощение эксперимента, не этот формат.
+
+Стоимость (spike, ST-11): +1 файл на Save и +1 на захват записи. Подробности и тесты — [TASK-0005 findings](../agent-team/tasks/active/TASK-0005_drive-adapter-spike/evidence/findings.md).
 
 Слоты до `draftCursor` и вытесненные слоты можно очищать, если на них не ссылается незавершённая операция; долго не сохраняемый Draft можно сжать CONTROL-публикацией, переносящей `draftCursor` на последний слот. Приложение не предлагает autosave history, и старые Draft payload не сохраняются как постоянный архив. Короткие leftovers после crash — GC/recovery, а не функция истории.
 
@@ -278,6 +289,18 @@ Soft delete сохраняет metadata/tombstone и исторические re
 | Calendar projection | Derived mapping/checkpoint, повторяемая доставка committed Current |
 | Query/index/cache | Derived, при удалении восстанавливаются; первый MVP может обходиться без них |
 
+### 8.1. Входы операций (operationInput)
+
+**[П, TASK-0005/S6]** Вход операции фиксируется один раз до публикации и не меняется под тем же operationId (08 §4). Три вида с общими `schema: operation-input`, `operationId`, `kind`:
+
+| Вид | kind | Чем согласуется | Что публикует |
+|---|---|---|---|
+| Содержимое Entry | SAVE, APPLY, RESTORE, AI_INITIAL_NORMALIZATION, AI_EXISTING_TAGS, DISCARD_DRAFT | lease записи (`mutationEpoch`), `baseRevisionId`, замороженный Draft | Revision или NO_CHANGE (§11) |
+| Каталог тегов | TAG_CREATE, TAG_RENAME, TAG_SET_ALIASES, TAG_SET_STYLE, TAG_DELETE, TAG_RESTORE, TAG_MERGE | `baseCatalogVersion` + повторная проверка уникальности имён и aliases на актуальной голове цепочки (§6); lease записи не нужен | новый snapshot каталога и audit, без content Revision записей |
+| Lifecycle записи | ARCHIVE, UNARCHIVE, TRASH, RESTORE_FROM_TRASH | `baseStateId`, ожидаемый `expectedLifecycle`, `mutationEpoch`; нет незавершённой операции над записью | новый Entry state и audit, без content Revision |
+
+Для каталога `normalizationVersion` фиксирует версию правил сравнения имён (case-fold, пробелы), чтобы повтор не дал другой результат из-за смены правил. TAG_MERGE требует `mergeIntoTagId`, остальные виды — `null`. RESTORE_FROM_TRASH всегда даёт ACTIVE (FQ-08/SQ-01). Permanent delete сюда не входит: открытая часть FQ-08. Примеры: `examples/file-format-v1/records/operation-input-catalog-merge.json`, `operation-input-lifecycle-trash.json`.
+
 Не создавать пользовательский факт только в operational DB. Job queue execution bookkeeping может жить отдельно, но вход/результат/решение пользователя и committed provenance должны восстанавливаться из storage.
 
 Глобальный publication journal не должен случайно хранить удалённые media bytes или полные копии transient Draft навсегда. Политики permanent delete/retention старых object snapshots и audit требуют отдельной FQ-08 проработки до реализации destructive commands.
@@ -301,7 +324,7 @@ Soft delete сохраняет metadata/tombstone и исторические re
 
 **Статус по ревью PR #13:** зелёная проверка `tools/format-check` подтверждает только внутреннюю согласованность схемы, примера и цепочки; безопасность изменения реальных данных доказывают только приёмочные тесты spike ST-01…ST-11 (08 §11). До их прохождения и подписи Product Owner документ остаётся проектом [П].
 
-Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput пока описан только для команд над Entry; входы CATALOG и LIFECYCLE по решению Product Owner (2026-12-05) описываются в рамках spike.
+Собран конкретный проект core records и Save-пример; это не полный production schema registry всего продукта. Машинная схема проверяет Entry/Draft/Revision/TagCatalog/Operation/Publication, а также (TASK-0002) CaptureItem, Asset, Proposal, Run, Tracker, Tracker event и Checkpoint. Проверка комплекта: `python3 tools/format-check/check_format.py` — схема, hashes, цепочка, replay фаз и негативные случаи. Limits, auth, API endpoints и destructive lifecycle contracts требуют своих завершённых спецификаций; operationInput описан для трёх групп команд (§8.1): над содержимым Entry, над каталогом тегов и lifecycle записи.
 
 Перед первым настоящим storage v1: закрыть пользовательские вопросы, проверить Drive publication primitive, дописать domain validators, провести failure injection и migration dry run на копии. Существующий storage не мигрируется этим коммитом.
 

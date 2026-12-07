@@ -1,0 +1,22 @@
+name: TASK-0005 Drive spike (fake Drive, no network)
+
+# Protocol scenarios ST-01…ST-09 on the in-memory fake with fault injection.
+# No secrets, no network: safe on every push and PR.
+on:
+  push:
+    paths: ["spikes/drive-adapter/**", ".github/workflows/drive-spike-fake.yml"]
+  pull_request:
+    paths: ["spikes/drive-adapter/**", ".github/workflows/drive-spike-fake.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  fake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ST scenarios on fake Drive
+        working-directory: spikes/drive-adapter
+        run: python3 run_st.py

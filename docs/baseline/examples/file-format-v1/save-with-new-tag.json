@@ -8,20 +8,21 @@
     "BOOTSTRAP represents adoption of an already existing first Revision; it is not a new user save.",
     "Drive IDs are deliberately non-live example placeholders.",
     "Draft payload remains physically present in this after-publication-before-cleanup fixture, but the Entry state's draftCursor already points past it (slot 8), so it is no longer the current Draft.",
-    "Entry folder follows the live layout entries/YYYY/MM/YYYY-MM-DD__<entryId>/ (07/Q-01). Draft autosave uses the Entry's own create-once slot chain draft/slots/NNNNNN/; only Save/Apply/Restore/Discard/lifecycle/catalog go through the global chain (TASK-0002)."
+    "Entry folder follows the live layout entries/YYYY/MM/YYYY-MM-DD__<entryId>/ (07/Q-01). Draft autosave uses the Entry's own create-once slot chain draft/slots/NNNNNN/; only Save/Apply/Restore/Discard/lifecycle/catalog go through the global chain (TASK-0002).",
+    "Draft-цепочка: после SAVE в слот 000008 записан маркер SAVED (07 §5.1, TASK-0005); курсор Entry state несёт maxEpoch. Текущий Draft вычисляется по правилу маркеров: в фазе after маркер — не Draft."
   ],
   "phases": {
     "before": {
       "path": "_system/commits/000000.json",
-      "sha256": "e524d9fe38699d6a769ec863828c60943f1821c769863704fac9f4bc076dda65"
+      "sha256": "48d8b8749dfbf388a15b69851a02c2750b0787d100149cfe259fb436a8614195"
     },
     "registered": {
       "path": "_system/commits/000001.json",
-      "sha256": "33f0216e8b354de4be2dcd6a1c2f32f9cd9bf852f5bce4e1fb14889d8ae7f38c"
+      "sha256": "b45b158e9a08d97b093cda7c4ffa51f5405ead07e8aa34d544ca522b7bbafbc1"
     },
     "after": {
       "path": "_system/commits/000002.json",
-      "sha256": "630cba281c266c906198ba96cfc46bc0bc7755e50f59084d233ca9422b02e0bf"
+      "sha256": "3eda2950dccb35096c5cb8f0a4409fc7b11aa274a33704eafbd4cb37598915c8"
     }
   },
   "files": {
@@ -122,6 +123,23 @@
         }
       }
     },
+    "entries/2026/10/2026-10-18__entry_demo/draft/slots/000008/DRAFT.json": {
+      "encoding": "json",
+      "value": {
+        "formatVersion": "1.0.0-draft.1",
+        "schema": "draft-marker",
+        "entryId": "entry_demo",
+        "marker": "SAVED",
+        "mutationEpoch": 3,
+        "revisionId": "rev_demo_2",
+        "writtenAt": "2026-10-18T17:05:00Z",
+        "nextSlot": {
+          "path": "entries/2026/10/2026-10-18__entry_demo/draft/slots/000009/DRAFT.json",
+          "provider": "google_drive",
+          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000009"
+        }
+      }
+    },
     "catalogs/tags/snapshots/cat_1/tags.json": {
       "encoding": "json",
       "value": {
@@ -205,7 +223,8 @@
         "draftCursor": {
           "path": "entries/2026/10/2026-10-18__entry_demo/draft/slots/000007/DRAFT.json",
           "provider": "google_drive",
-          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000007"
+          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000007",
+          "maxEpoch": 3
         }
       }
     },
@@ -232,7 +251,7 @@
             "before": null,
             "after": {
               "path": "entries/2026/10/2026-10-18__entry_demo/states/state_before/ENTRY.json",
-              "sha256": "badc6e58a2b2a27f838ea20d5a6db49e3fe03f9194f758aa4239beb80611b9f7"
+              "sha256": "c38f2fd70a7bd32e612c775cc22eeff40c20cd27796670c9ec2415ad8aa5a2ff"
             }
           },
           {
@@ -312,7 +331,8 @@
         "draftCursor": {
           "path": "entries/2026/10/2026-10-18__entry_demo/draft/slots/000007/DRAFT.json",
           "provider": "google_drive",
-          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000007"
+          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000007",
+          "maxEpoch": 3
         }
       }
     },
@@ -328,7 +348,7 @@
         "createdAt": "2026-10-18T17:00:02Z",
         "previous": {
           "path": "_system/commits/000000.json",
-          "sha256": "e524d9fe38699d6a769ec863828c60943f1821c769863704fac9f4bc076dda65"
+          "sha256": "48d8b8749dfbf388a15b69851a02c2750b0787d100149cfe259fb436a8614195"
         },
         "nextSlot": {
           "path": "_system/commits/000002.json",
@@ -349,11 +369,11 @@
             "resourceKey": "entry:entry_demo",
             "before": {
               "path": "entries/2026/10/2026-10-18__entry_demo/states/state_before/ENTRY.json",
-              "sha256": "badc6e58a2b2a27f838ea20d5a6db49e3fe03f9194f758aa4239beb80611b9f7"
+              "sha256": "c38f2fd70a7bd32e612c775cc22eeff40c20cd27796670c9ec2415ad8aa5a2ff"
             },
             "after": {
               "path": "entries/2026/10/2026-10-18__entry_demo/states/state_registered/ENTRY.json",
-              "sha256": "4cceece43080fec5ae19a1b73f2f2c0b90cd0d8d5cb52c28522cb1c159dc53d3"
+              "sha256": "b2c2de7485070d2c9b5409e0747f5c13ce3a544fa4453d015b79126fba72af2b"
             }
           },
           {
@@ -493,7 +513,8 @@
         "draftCursor": {
           "path": "entries/2026/10/2026-10-18__entry_demo/draft/slots/000008/DRAFT.json",
           "provider": "google_drive",
-          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000008"
+          "objectId": "EXAMPLE_PREGENERATED_DRAFT_ID_000008",
+          "maxEpoch": 3
         }
       }
     },
@@ -534,7 +555,7 @@
         "createdAt": "2026-10-18T17:00:03Z",
         "previous": {
           "path": "_system/commits/000001.json",
-          "sha256": "33f0216e8b354de4be2dcd6a1c2f32f9cd9bf852f5bce4e1fb14889d8ae7f38c"
+          "sha256": "b45b158e9a08d97b093cda7c4ffa51f5405ead07e8aa34d544ca522b7bbafbc1"
         },
         "nextSlot": {
           "path": "_system/commits/000003.json",
@@ -555,11 +576,11 @@
             "resourceKey": "entry:entry_demo",
             "before": {
               "path": "entries/2026/10/2026-10-18__entry_demo/states/state_registered/ENTRY.json",
-              "sha256": "4cceece43080fec5ae19a1b73f2f2c0b90cd0d8d5cb52c28522cb1c159dc53d3"
+              "sha256": "b2c2de7485070d2c9b5409e0747f5c13ce3a544fa4453d015b79126fba72af2b"
             },
             "after": {
               "path": "entries/2026/10/2026-10-18__entry_demo/states/state_after/ENTRY.json",
-              "sha256": "8d55b29daa84a4ab487f7261ab60cd93cf4c83ea842b3d0d021e65fa3c1dbd24"
+              "sha256": "ac5cc1c09badf0b7523403ed98fe80e99e1f3d54456a067be8a0e63742916de1"
             }
           },
           {
@@ -597,7 +618,7 @@
         "publicationProtocol": "append-slot-v1",
         "genesisRef": {
           "path": "_system/commits/000000.json",
-          "sha256": "e524d9fe38699d6a769ec863828c60943f1821c769863704fac9f4bc076dda65"
+          "sha256": "48d8b8749dfbf388a15b69851a02c2750b0787d100149cfe259fb436a8614195"
         }
       }
     }
